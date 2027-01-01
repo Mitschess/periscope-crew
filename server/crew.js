@@ -1,0 +1,141 @@
+// Sailors worked by the computer. They walk, man the consoles, load, repair and follow the captain's plan.
+// They only press the same buttons a player can, by way of game.input().
+import { clamp, wrap, fwd, bearingTo, groundHeight, collideInside, roomAt, DOORS, STATIONS, SEATS, SPOTS, TUBES, WORLD_R, PERISCOPE_LIMIT, PERISCOPE_DEPTH, FIRE_LIMIT, HULL } from '../shared/world.js';
+import { CREW_INFO } from '../shared/crew.js';
+
+const [CAPTAIN, PILOT, CHIEF, SONAR, WEAPONS, ENGINEER] = [0, 1, 2, 3, 4, 5];
+const POST = { [PILOT]: 'helm', [CHIEF]: 'ballast', [SONAR]: 'sonar', [WEAPONS]: 'weapons' };
+const LANE = [0, 0.5, 0, 0];                       // free way through each room
+const CONN = { x: 0, z: -6.1, yaw: 0 }, MANEUVERING = { x: 0, z: 15.55, yaw: Math.PI };
+export const ORDERS = {
+  auto: 'Carry on, use your own judgement', scope: 'Go to periscope depth', deep: 'Go deep and quiet', surface: 'Surface the boat', attack: 'Close in and attack', way: 'Steer for the waypoint', stop: 'All stop',
+};
+
+export class Crew {
+  constructor(game) { this.g = game; this.reset(); }
+  reset() { this.cmd = 'auto'; this.hold = false; this.plan = { k: 'search', h: 0, depth: PERISCOPE_DEPTH, thr: 3, target: 0 }; this.t = 0; this.shots = new Map(); this.left = {}; this.quiet = 0; this.cmT = 0; this.steerT = 0; this.sweep = 0; this.scopeT = 0; }
+  get hands() { return [...this.g.players.values()].filter((p) => p.ai); }
+  who(color) { return this.hands.find((p) => p.color === color); }
+
+  /** Everybody who is not a player, at their post. */
+  fill() {
+    const used = new Set([...this.g.players.values()].map((p) => p.color));
+    for (let c = 0; c < 6; c++) if (!used.has(c)) this.add(c);
+  }
+  add(color) {
+    const g = this.g, p = { id: -1 - color, name: CREW_INFO[color].name, color, ai: true }; g.spawnPlayer(p); g.players.set(p.id, p);
+    const st = POST[color]; if (st && !g.at(st) && !g.sitting(st)) { p.x = SEATS[st].out[0]; p.z = SEATS[st].out[1]; g.useStation(p, st); } else { const q = color === ENGINEER ? MANEUVERING : CONN; Object.assign(p, { x: q.x, z: q.z, yaw: q.yaw }); } return p;
+  }
+  /** A player wants this console: the sailor gets up at once. */
+  yield(p) { const k = p.station || p.seat, q = SEATS[k]; p.station = p.seat = null; p.input = {}; p.job = null; if (q) { p.x = q.out[0]; p.z = q.out[1]; } else if (k === 'periscope') { p.x = 0.55; p.z = -1.7; } }
+
+  // ---------- one step ----------
+  step(dt) {
+    const g = this.g; this.t -= dt; this.cmT -= dt; g.auto = null;
+    for (const p of g.players.values()) if (!p.ai && p.station) this.left[p.station] = g.time;
+    if (g.phase !== 'play') return;
+    if (this.t <= 0) { this.t = 0.3; this.think(); this.assign(); }
+    for (const p of this.hands) { if (p.down > 0) { p.job = null; continue; } this.act(p, dt); }
+    const chief = g.at('ballast'); if (!g.at('helm') && chief?.ai) { g.auto = { x: this.rudder() }; this.speed(dt); }   // the copilot can steer too
+  }
+
+  // ---------- the captain decides ----------
+  threat() {
+    const s = this.g.sub; let best = null, bd = 1e9;
+    for (const q of this.g.etorps) { const d = Math.hypot(q.x - s.x, q.z - s.z); if (d < bd && d < 800) { bd = d; best = q; } } return best && { q: best, d: bd };
+  }
+  think() {
+    const g = this.g, s = g.sub, P = this.plan, was = P.k, flood = s.water.reduce((a, b) => a + b, 0) / 4, leaks = g.hazards.filter((h) => h.type === 'leak').length, th = this.threat();
+    const near = (t) => g.ships.filter((q) => !q.sink && (q.type === 'destroyer') === t).map((q) => ({ q, d: Math.hypot(q.x - s.x, q.z - s.z) })).sort((a, b) => a.d - b.d), dd = near(true)[0], known = [...g.contacts.values()].filter((c) => c.type !== 'destroyer').map((c) => ({ c, d: Math.hypot(c.x - s.x, c.z - s.z) })).sort((a, b) => a.d - b.d);
+    P.silent = false; P.target = 0;
+    const away = (x, z, off = 0) => wrap(bearingTo(x, z, s.x, s.z) + off);
+    if (th && this.cmd !== 'surface') {                                            // a torpedo is coming: run across its path, change depth
+      const b = bearingTo(th.q.x, th.q.z, s.x, s.z), side = wrap(s.h - b) >= 0 ? 1 : -1; Object.assign(P, { k: 'evade', h: b + side * 1.15, thr: 5, depth: s.depth > 45 ? 25 : 70 });
+    } else if (this.cmd === 'surface' || flood > 0.42 || (flood > 0.05 && !leaks && !g.hunted) || s.oxygen < 20) Object.assign(P, { k: flood > 0.05 ? 'pump' : 'surface', depth: 0, thr: 2, h: dd ? away(dd.q.x, dd.q.z) : s.h });
+    else if (this.cmd === 'deep' || g.hunted > 0 || g.time < this.quiet) {
+      // sprint only while charges fall, then creep away under the noise
+      const run = g.charges.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 110) || (s.depth < 30 && dd && dd.d < 130);
+      if (g.hunted > 0) this.quiet = g.time + 25; Object.assign(P, { k: 'deep', depth: 72, thr: run ? 4 : 2, silent: !run, h: dd ? away(dd.q.x, dd.q.z, 0.35 * Math.sign(wrap(s.h - bearingTo(dd.q.x, dd.q.z, s.x, s.z)) || 1)) : s.h });
+    } else if (this.cmd === 'stop') Object.assign(P, { k: 'stop', thr: 1, depth: PERISCOPE_DEPTH, h: s.h });
+    else if (this.cmd === 'way' && g.waypoint) { const w = g.waypoint, d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 40) { this.cmd = 'auto'; g.waypoint = null; g.log('We are at the waypoint', 'good'); } Object.assign(P, { k: 'way', h: bearingTo(s.x, s.z, w.x, w.z), thr: d < 120 ? 2 : 4, depth: s.scope > 0.2 ? PERISCOPE_DEPTH : Math.max(PERISCOPE_DEPTH, Math.min(s.want, 40)) }); } else if (known.length) {
+      const { c, d } = known[0], sol = g.constructor.solve(s.x, s.z, c, 21); Object.assign(P, { k: 'attack', target: c.id, depth: PERISCOPE_DEPTH, thr: d > 520 ? 3 : d > 300 ? 2 : 2, h: d > 300 ? (sol ? sol.h : bearingTo(s.x, s.z, c.x, c.z)) : bearingTo(s.x, s.z, c.x, c.z) + 1.9 });
+    } else {                                                                       // steer to cut across the reported course
+      const r = g.anchor || { x: 0, z: 0 }, f = fwd(g.convoy?.h ?? 0); let best = r, lead = 0; for (let i = 0; i < 8; i++) { const x = r.x + f.x * 3.8 * lead, z = r.z + f.z * 3.8 * lead; best = { x, z }; lead = Math.hypot(x - s.x, z - s.z) / 6; } Object.assign(P, { k: 'search', depth: this.cmd === 'attack' ? PERISCOPE_DEPTH : Math.hypot(r.x - s.x, r.z - s.z) > 700 ? 30 : PERISCOPE_DEPTH, thr: 3, h: bearingTo(s.x, s.z, best.x, best.z) });
+    }
+    if (this.cmd === 'scope' && !th && P.k !== 'pump') P.depth = PERISCOPE_DEPTH;
+    // never under somebody's keel at periscope depth
+    if (P.depth < 20 && P.depth > 0) for (const o of g.ships) { const d = Math.hypot(o.x - s.x, o.z - s.z); if (!o.sink && d < 130) { P.depth = 32; break; } }
+    if (s.battery < 18) P.thr = Math.min(P.thr, 2);
+    P.h = this.clearCourse(P.h, P.depth);
+    // keep water under the keel: here, the way she points now, and the way she is going to turn
+    let top = groundHeight(s.x, s.z); for (const a of [s.h, P.h, s.h + clamp(wrap(P.h - s.h), -0.6, 0.6)]) { const f = fwd(a); for (let d = 20; d < 60 + Math.abs(s.speed) * 14; d += 20) top = Math.max(top, groundHeight(s.x + f.x * d, s.z + f.z * d)); }
+    const room = -top - 15; if (P.depth > room) { P.depth = Math.max(PERISCOPE_DEPTH, room); if (room < s.depth - 4) P.thr = Math.min(P.thr, 2); }
+    if (P.k !== was) g.emit('plan', { k: P.k });
+  }
+  /** The nearest heading that stays in deep water and inside the patrol area. */
+  clearCourse(h, depth) {
+    const s = this.g.sub, need = -(Math.max(s.depth, depth) + 12), ok = (a) => { const f = fwd(a); for (let d = 30; d < 380; d += 25) { const x = s.x + f.x * d, z = s.z + f.z * d; if (Math.hypot(x, z) > WORLD_R - 20 && Math.hypot(x, z) > Math.hypot(s.x, s.z)) return false; if (groundHeight(x, z) > (d < 200 ? need : Math.max(need, -40))) return false; } return true; };
+    if (ok(h)) return h; for (let o = 0.25; o < 3.2; o += 0.25) { if (ok(h + o)) return h + o; if (ok(h - o)) return h - o; } return h;
+  }
+
+  // ---------- who does what ----------
+  assign() {
+    const g = this.g, s = g.sub, free = new Set(this.hands.filter((p) => !(p.down > 0))), job = new Map(), take = (order, j) => { const p = order.map((c) => this.who(c)).find((q) => q && free.has(q)); if (p) { free.delete(p); job.set(p, j); } return p; };
+    const flood = s.water.reduce((a, b) => a + b, 0) / 4, helped = new Set([...g.players.values()].filter((p) => !p.ai && p.work).map((p) => p.work)), gone = (st) => !g.at(st) && !g.sitting(st) && g.time - (this.left[st] ?? -99) > 6, mine = (st) => { const p = g.at(st); return p?.ai ? p : null; };
+    const danger = (h) => (h.type === 'leak' ? 2 : h.type === 'fire' ? 3 : 1), list = g.hazards.filter((h) => !helped.has(String(h.id))).sort((a, b) => danger(b) - danger(a));
+    for (const h of list) { const keep = [...this.hands].find((p) => p.job?.k === 'fix' && p.job.id === h.id && free.has(p)); if (keep) { free.delete(keep); job.set(keep, keep.job); } }
+    for (const h of list) if (![...job.values()].some((j) => j.id === h.id)) take(h.type === 'broken' ? [ENGINEER, CAPTAIN] : [ENGINEER, CAPTAIN, WEAPONS, CHIEF, SONAR], { k: 'fix', id: h.id, x: h.x, z: h.z });
+    if (flood > 0.015 && s.depth < PERISCOPE_LIMIT && !helped.has('pump')) take([ENGINEER], { k: 'pump', x: 1.2, z: 9.35 });
+    for (const [c, st] of Object.entries(POST)) { const p = this.who(+c); if (p && free.has(p) && (mine(st) === p || gone(st))) { free.delete(p); job.set(p, { k: 'station', st }); } }
+    // empty chairs are taken by whoever is free, the captain first
+    for (const st of ['weapons', 'sonar', 'helm']) if (![...job.values()].some((j) => j.st === st) && (gone(st) || (mine(st) && free.has(mine(st)))) && !(st === 'helm' && g.at('ballast'))) { const on = mine(st); if (on) { free.delete(on); job.set(on, { k: 'station', st }); } else take([CAPTAIN, PILOT, CHIEF, SONAR, WEAPONS], { k: 'station', st }); }
+    const want = [0, 1, 2, 3].filter((i) => !s.tubes[i] && !helped.has('tube' + i)).sort((a, b) => s.tb[b].step - s.tb[a].step || a - b)[0]; if (want !== undefined && (s.rack[0] + s.rack[1] > 0 || s.tb[want].step > 2)) take([ENGINEER, WEAPONS], { k: 'load', i: want, x: 0, z: -15.85 });
+    const cap = this.who(CAPTAIN); if (cap && free.has(cap)) { free.delete(cap); const look = (s.depth < PERISCOPE_LIMIT && !g.hunted && !['deep', 'evade'].includes(this.plan.k)) && !g.broken('periscope'); job.set(cap, look && (mine('periscope') === cap || gone('periscope')) ? { k: 'station', st: 'periscope' } : { k: 'stand', ...CONN }); }
+    for (const p of free) { const q = p.color === ENGINEER ? MANEUVERING : { x: p.color === PILOT ? -0.2 : 0.45, z: [0.4, -1.2, 1.1, 1.9, 0.2][p.color] ?? 0.5, yaw: p.color }; job.set(p, { k: 'stand', ...q }); }
+    for (const p of this.hands) { const j = job.get(p), o = p.job; if (!o || !j || o.k !== j.k || o.st !== j.st || o.id !== j.id || o.i !== j.i) { p.work = null; if (p.station && !(j?.k === 'station' && j.st === p.station)) this.yield(p); } p.job = j; }
+  }
+
+  act(p, dt) {
+    const g = this.g, s = g.sub, j = p.job; p.move = 0; if (!j) return;
+    if (j.k === 'station') { if (p.station === j.st) return this.console(p, j.st, dt); const q = SEATS[j.st], t = q ? { x: q.out[0], z: q.out[1] } : { x: 0.5, z: -1.6 }; if (this.walk(p, t.x, t.z, dt, 1.9)) g.useStation(p, j.st); return; }
+    const hurry = j.k === 'fix' ? 3.3 : j.k === 'stand' ? 1.5 : 2.4;
+    if (j.k === 'fix') { const side = j.x < 0 ? 1 : -1, reach = Math.abs(j.x) > 1.2 ? 1.1 : 0.85, x = Math.abs(j.x) > 1 ? j.x + side * reach : j.x > 0 ? j.x - 0.8 : j.x + 0.8; if (this.walk(p, clamp(x, -1, 1), clamp(j.z, -16, 15.9), dt, hurry, 0.5) || Math.hypot(p.x - j.x, p.z - j.z) < 1.3) { this.face(p, j.x, j.z, dt); p.work = String(j.id); } else p.work = null; return; }
+    if (this.walk(p, j.x, j.z, dt, hurry)) { if (j.k === 'pump') { this.face(p, SPOTS.pump.x + 0.5, SPOTS.pump.z, dt); p.work = 'pump'; } else if (j.k === 'load') { this.face(p, TUBES[j.i].x, -16.4, dt); p.work = 'tube' + j.i; } else p.yaw += wrap(j.yaw - p.yaw) * Math.min(1, dt * 4); } else p.work = null;
+  }
+  face(p, x, z, dt) { p.yaw += wrap(Math.atan2(p.x - x, p.z - z) - p.yaw) * Math.min(1, dt * 7); p.pitch = -0.1; }
+
+  /** Walk through rooms and doors. True when there. */
+  walk(p, tx, tz, dt, speed, near = 0.16) {
+    const g = this.g, s = g.sub, a = roomAt(p.z), b = roomAt(tz); let x = tx, z = tz;
+    if (Math.hypot(tx - p.x, tz - p.z) < near) { p.stuck = 0; return true; }
+    if (a !== b) { const dir = Math.sign(b - a), d = dir > 0 ? a : a - 1, dz = DOORS[d]; if (Math.abs(p.z - dz) < 0.75 && Math.abs(p.x) < 0.2) { if (!s.doors[d]) { if (!(p.doorT > g.time)) { p.doorT = g.time + 1.2; s.doors[d] = true; g.emit('door', { i: d, open: true }); } return false; } x = 0; z = dz + dir * 0.9; } else { x = 0; z = dz - dir * 0.6; } }
+    const lane = LANE[a]; if (Math.abs(z - p.z) > 0.45) { const col = a === 1 && Math.min(z, p.z) < -1.6 && Math.max(z, p.z) > -3.2; const L = col ? 0.5 : Math.abs(p.z - DOORS[0]) < 1 || Math.abs(p.z - DOORS[1]) < 1 || Math.abs(p.z - DOORS[2]) < 1 ? 0 : lane; if (Math.abs(p.x - L) > 0.14) { x = L; z = p.z + Math.sign(z - p.z) * (Math.abs(p.x) > 0.7 ? 0.05 : 0.5); } else x = L; }
+    const wet = s.water[a], v = speed * (1 - clamp(wet, 0, 0.8) * 0.6) * dt, dx = x - p.x, dz2 = z - p.z, l = Math.hypot(dx, dz2) || 1, ox = p.x, oz = p.z; [p.x, p.z] = collideInside(p.x + dx / l * Math.min(v, l), p.z + dz2 / l * Math.min(v, l), s.doors);
+    const went = Math.hypot(p.x - ox, p.z - oz); p.move = speed / 3; p.pitch = 0; if (went > 0.002) p.yaw += wrap(Math.atan2(-(p.x - ox), -(p.z - oz)) - p.yaw) * Math.min(1, dt * 9);
+    p.stuck = went < v * 0.25 ? (p.stuck || 0) + dt : Math.max(0, (p.stuck || 0) - dt); if (p.stuck > 2.5) { p.stuck = 0; [p.x, p.z] = collideInside(lane, clamp(p.z + Math.sign(tz - p.z) * 0.5, -16, 16), s.doors); } return false;
+  }
+
+  // ---------- consoles ----------
+  rudder() { const s = this.g.sub; return clamp(wrap(this.plan.h - s.h) * 2 - s.turn * 7, -1, 1); }
+  speed() { const g = this.g, s = g.sub; if (g.time < this.steerT) return; const d = Math.sign(this.plan.thr - s.throttle); if (d) { s.throttle += d; g.emit('bell'); this.steerT = g.time + 0.7; } else if (!!this.plan.silent !== s.silent) { s.silent = !!this.plan.silent; g.log(s.silent ? 'Silent running' : 'Normal running'); this.steerT = g.time + 3; } }
+  decoy(p) { const th = this.threat(), g = this.g, s = g.sub; if (!th || this.cmT > 0 || th.d > 300 || g.decoys.some((q) => q.life > 9 && !q.knuckle)) return; this.cmT = 5; g.input(p.id, { t: 'act', a: 'decoy' }); }
+  console(p, st, dt) {
+    const g = this.g, s = g.sub, P = this.plan, act = (a, o) => g.input(p.id, { t: 'act', a, ...o }), look = STATIONS[st].look; p.yaw = Math.atan2(p.x - look[0], p.z - look[2]); p.pitch = -0.1;
+    if (st === 'helm') { p.input = { x: this.rudder(), y: 0 }; this.speed(); }
+    if (st === 'ballast') {
+      const pilot = g.at('helm'), player = pilot && !pilot.ai; let want = player && this.cmd === 'auto' ? null : P.depth; if (player && pilot.input.y < 0 && s.mbt < 0.9 && s.want < 2) want = PERISCOPE_DEPTH;
+      if (want !== null && Math.abs(s.want - want) > 3 && !(p.actT > g.time)) { p.actT = g.time + 2; act('depth', { v: want }); }
+      const flood = s.water.reduce((a, b) => a + b, 0); if (flood > 0.02 && !s.pump && s.depth < PERISCOPE_LIMIT) act('pump'); if (flood > 2 && s.depth > 15 && s.air >= 60 && !s.blow && s.vy < 0) act('blow'); this.decoy(p);
+    }
+    if (st === 'sonar') { this.decoy(p); const list = (g.heard || []).map((h) => ({ h, c: g.contacts.get(h.id) })).filter((o) => !o.c || o.c.q < 0.5).sort((a, b) => (a.c?.q ?? 0) - (b.c?.q ?? 0) || b.h.v - a.h.v), t = list[0]; p.input = { x: t ? clamp(wrap(t.h.b - (g.hydro ?? 0)) * 3.5, -1, 1) : 0.35, y: 0 }; }
+    if (st === 'periscope') {
+      this.scopeT += dt; const dd = g.ships.some((q) => q.type === 'destroyer' && !q.sink && Math.hypot(q.x - s.x, q.z - s.z) < 260), up = !dd && s.depth < PERISCOPE_LIMIT && this.scopeT % 46 < 26; p.input = { x: 0, y: up ? (s.scope < 0.98 ? 1 : 0) : s.scope > 0 ? -1 : 0 }; this.sweep = wrap(this.sweep + dt * 0.42); p.yaw = -this.sweep; p.pitch = 0;
+      if (s.scopeUp && !(p.actT > g.time)) { const q = g.ships.find((o) => !o.sink && Math.hypot(o.x - s.x, o.z - s.z) < g.weather.sight * 0.8 && Math.abs(wrap(bearingTo(s.x, s.z, o.x, o.z) - s.h - this.sweep)) < 0.05 && (g.contacts.get(o.id)?.q ?? 0) < 0.8); if (q) { p.actT = g.time + 1.5; act('mark', { b: bearingTo(s.x, s.z, q.x, q.z), tol: 0.02 }); } }
+    }
+    if (st === 'weapons') {
+      if (this.hold || P.k !== 'attack' || s.depth > FIRE_LIMIT) return; const c = g.contacts.get(P.target), sh = c && g.ships.find((q) => q.id === c.id); if (!sh) return; const f = fwd(s.h), d = Math.hypot(c.x - s.x, c.z - s.z), sol = g.constructor.solve(s.x + f.x * HULL.bow, s.z + f.z * HULL.bow, c, 21); if (!sol || d > 640 || d < 150 || c.q < 0.5 || Math.abs(wrap(sol.h - s.h)) > 1.3) return;
+      const n = this.shots.get(c.id) || { n: 0, t: -99 }, need = sh.type === 'cargo' ? 1 : 2; if (g.time - n.t < (n.n % need ? 5 : 45) || s.tb.some((q) => q.shot)) return; const side = (this.side = 1 - (this.side ?? 0)), i = [side, side + 2, 1 - side, 3 - side].find((k) => s.tubes[k]); if (i === undefined) { if (s.missiles && !g.missiles.length && d > 250 && !(s.rack[0] + s.rack[1])) { act('missile', { target: c.id }); this.shots.set(c.id, { n: 0, t: g.time }); } return; }
+      this.shots.set(c.id, { n: n.n + 1, t: g.time }); act('fire', { tube: i, target: c.id, off: 0 });
+    }
+  }
+}

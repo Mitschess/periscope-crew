@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Periscope Crew</title>
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/menu.css">
+<script type="importmap">{"imports":{"three":"/lib/three/three.module.js","three/addons/":"/lib/three/addons/"}}</script>
+</head>
+<body class="menu">
+<canvas id="view"></canvas><canvas id="scope" hidden></canvas>
+<div id="flash"></div>
+
+<div id="hud">
+  <section id="goal"><div id="g-title"></div><div id="g-task"></div><div id="g-tip"></div></section>
+  <section id="crew"></section>
+  <section id="boat">
+    <div class="bar" id="b-hull"><b>Hull</b><i><u></u></i><span></span></div>
+    <div class="bar" id="b-oxygen"><b>Air</b><i><u></u></i><span></span></div>
+    <div class="bar" id="b-battery"><b>Reactor</b><i><u></u></i><span></span></div>
+    <div id="b-nums"></div>
+  </section>
+  <section id="feed" aria-live="polite"></section>
+  <div id="eta" hidden><span></span><b></b></div>
+  <div id="kill" aria-live="polite"></div>
+  <div id="subs"></div>
+  <div id="alarm">Destroyer hunting us</div>
+  <div id="dot"></div>
+  <div id="prompt"><kbd>E</kbd><span></span><i><u></u></i></div>
+  <div id="keys"></div>
+  <div id="health"></div>
+  <div id="orders" hidden></div>
+  <div id="log" aria-live="off" hidden></div>
+  <input id="chat" maxlength="140" placeholder="Message the crew, then press Enter" autocomplete="off" hidden>
+  <div id="comms"><div id="mic"><kbd>V</kbd><i></i><span>Hold to talk</span></div><div><kbd>Enter</kbd><span>Chat</span></div><div><kbd>O</kbd><span>Orders</span></div></div>
+  <div id="lock">Click to look around</div>
+</div>
+
+<main id="pm" data-screen="load"><div class="pm-room"></div><div class="pm-load"><img src="/img/logo.svg" alt="Periscope Crew"><p>Raising the periscope</p></div></main>
+
+<div id="help" class="sheet" hidden>
+  <div class="card">
+    <h2>How to play</h2>
+    <p class="code">Boat code <b id="h-code"></b></p><div id="h-links"></div>
+    <div class="cols">
+      <div><h3>The hunt</h3><ol><li>The computer runs every post nobody plays. Walk up to a sailor and press <kbd>E</kbd> to take over. Press <kbd>O</kbd> to give orders.</li><li>Dive to <b>periscope depth</b> at Ballast. The tanks fill first, then the planes take her down.</li><li>Raise the <b>Periscope</b> with <kbd>W</kbd>, find a ship and click to mark it. Lower it again: masts get seen.</li><li>Pick the target and the tube at <b>Weapons</b>. Tubes 1 and 3 are on the left, 2 and 4 on the right.</li><li>Torpedo coming? Countermeasure with <kbd>X</kbd>, hard turn, change depth.</li></ol></div>
+      <div><h3>Keep her afloat</h3><ol><li>Hits and deep water open leaks. Hold <kbd>E</kbd> on them before the boat fills up.</li><li>Shut doors to stop water spreading.</li><li>Water stays until you pump it out at the surface: <kbd>F</kbd> at Ballast.</li><li>Load a tube by hand: open the breech, tray, ram, cable, shut the breech.</li><li>Below 100 m she starts to leak. Fast and shallow makes noise.</li></ol></div>
+      <div><h3>Keys</h3><dl><dt>W A S D</dt><dd>Walk</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump</dd><dt>E</dt><dd>Use, sit down, stand up</dd><dt>O</dt><dd>Orders to the crew</dd><dt>V</dt><dd>Hold to talk to your crew</dd><dt>Enter</dt><dd>Chat</dd><dt>M</dt><dd>Sound on or off</dd><dt>N</dt><dd>Crew voices on or off</dd><dt>Tab</dt><dd>This page</dd><dt>F11</dt><dd>Full screen on or off</dd></dl></div>
+      <div id="voice"></div>
+    </div>
+    <p class="close">Press <kbd>Tab</kbd> to get back to work <button type="button" class="quit" hidden>Exit game</button></p>
+  </div>
+</div>
+
+<div id="end" class="sheet" hidden><div class="card small"><h2 id="e-title"></h2><p id="e-why"></p><dl id="e-stats"></dl><button id="again">Start a new patrol</button><p class="close">Any crew member can press <kbd>R</kbd></p></div></div>
+<div id="drop" class="sheet" hidden><div class="card small"><h2>Connection lost</h2><p>Trying to get back aboard.</p></div></div>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+// Rules and layout shared by the server and every client.
+// Axes: -Z is north / the bow at heading 0, +X is east, +Y is up. Sea level is y = 0.
+// Headings are radians, clockwise from north.
+
+export const TAU = Math.PI * 2;
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
+export const wrap360 = (a) => ((a % TAU) + TAU) % TAU;
+export const bearingTo = (ax, az, bx, bz) => Math.atan2(bx - ax, -(bz - az));
+export const fwd = (h) => ({ x: Math.sin(h), z: -Math.cos(h) });
+export const turnToward = (h, want, step) => h + clamp(wrap(want - h), -step, step);
+
+// ---------- world ----------
+export const WORLD_R = 1500;
+export const SUB_REST = -1.9;        // y of the hull centre line when surfaced: most of a modern boat stays under
+export const HULL = { bow: 28, stern: 48, r: 4.3, len: 76, mid: 10 };   // metres ahead of / behind the origin; the sail is over the origin
+export const PERISCOPE_DEPTH = 9;         // the top of the sail is two metres under, the masts stand clear of the water
+export const PERISCOPE_LIMIT = 14;
+export const FIRE_LIMIT = 30;
+export const CRUSH_DEPTH = 100;
+export const MAX_DEPTH = 130;
+export const PATROLS = 5;
+
+export const ISLANDS = [
+  { x: 520, z: -380, r: 120, h: 30 },
+  { x: -640, z: -240, r: 150, h: 42 },
+  { x: -300, z: 640, r: 105, h: 24 },
+  { x: 720, z: 520, r: 135, h: 36 },
+  { x: 130, z: -980, r: 120, h: 30 },
+  { x: -1020, z: 560, r: 160, h: 48 },
+  { x: 1120, z: -120, r: 110, h: 26 },
+];
+
+const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x, z) => {
+  const xi = Math.floor(x), zi = Math.floor(z);
+  let fx = x - xi, fz = z - zi;
+  fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  return lerp(lerp(hash(xi, zi), hash(xi + 1, zi), fx), lerp(hash(xi, zi + 1), hash(xi + 1, zi + 1), fx), fz);
+};
+
+/** Height of the sea floor / land. Islands rise out of it. */
+export function groundHeight(x, z) {
+  let y = -112 + noise(x / 170, z / 170) * 46 + noise(x / 48 + 9, z / 48) * 12;
+  for (const i of ISLANDS) {
+    const d = Math.hypot(x - i.x, z - i.z) / i.r;
+    if (d > 2.1) continue;
+    // land inside r, a shallow turquoise shelf just outside, then a steep drop
+    const wob = (noise(x / 30 + i.x, z / 30) - 0.5) * 0.28;
+    const e = d + wob;
+    let t;
+    if (e < 1) t = 1.5 + i.h * Math.pow(1 - e, 1.5) * (0.75 + 0.5 * noise(x / 22, z / 22));
+    else if (e < 1.3) t = lerp(1.5, -9, (e - 1) / 0.3);
+    else t = lerp(-9, -125, clamp((e - 1.3) / 0.75, 0, 1));
+    y = Math.max(y, t);
+  }
+  return y;
+}
+
+// Sum of sines: [dirX, dirZ, frequency, amplitude share, speed]. The ocean shader uses this same table.
+export const WAVES = [
+  [0.86, 0.51, 0.045, 0.50, 0.85],
+  [-0.42, 0.91, 0.071, 0.26, 1.12],
+  [0.97, -0.24, 0.118, 0.15, 1.45],
+  [-0.71, -0.70, 0.191, 0.09, 1.9],
+];
+export function waveHeight(x, z, t, amp) {
+  let h = 0;
+  for (const w of WAVES) h += Math.sin((x * w[0] + z * w[1]) * w[2] + t * w[4]) * w[3];
+  return h * amp;
+}
+
+export const WEATHER = [
+  { name: 'Clear day', amp: 0.9, sight: 1150 },
+  { name: 'Golden hour', amp: 1.0, sight: 1050 },
+  { name: 'Storm', amp: 2.3, sight: 700 },
+  { name: 'Dusk', amp: 1.1, sight: 850 },
+  { name: 'Night', amp: 0.9, sight: 650 },
+];
+
+// ---------- ships ----------
+export const SHIP_TYPES = {
+  cargo: { name: 'Container ship', hp: 100, len: 128, beam: 18, speed: 4.2, tons: 32000, noise: 420 },
+  tanker: { name: 'Tanker', hp: 170, len: 140, beam: 21, speed: 3.8, tons: 60000, noise: 480 },
+  destroyer: { name: 'Destroyer', hp: 130, len: 108, beam: 13, speed: 12.5, tons: 9000, noise: 560 },
+};
+
+// ---------- submarine interior (local metres, floor at y = 0, bow toward -Z) ----------
+export const FLOOR_Y = -1.25;         // interior floor relative to hull centre
+export const HALF_W = 2.25;
+export const CEIL = 2.55;
+export const ROOMS = [
+  { id: 'torpedo', name: 'Torpedo room', z0: -17, z1: -8.5 },
+  { id: 'control', name: 'Control room', z0: -8.5, z1: 2.5 },
+  { id: 'quarters', name: 'Crew mess', z0: 2.5, z1: 8.5 },
+  { id: 'engine', name: 'Engine room', z0: 8.5, z1: 17 },
+];
+export const DOORS = [-8.5, 2.5, 8.5];
+export const DOOR_HALF = 0.56;
+export const roomAt = (z) => (z < DOORS[0] ? 0 : z < DOORS[1] ? 1 : z < DOORS[2] ? 2 : 3);
+
+// Outside walkways (same local frame)
+export const DECK_Y = HULL.r - FLOOR_Y;    // top of the hull
+export const SAIL_TOP = 8.9;              // above the hull centre line
+export const BRIDGE_Y = SAIL_TOP - 1.1 - FLOOR_Y;   // floor of the open bridge in the top of the sail
+export const MAST = 9;                     // how far the periscope runs up
+export const SAIL = { z0: -6.2, z1: 4.2, w: 1.25 };
+export const BRIDGE = { z0: -3.7, z1: -2.3, w: 0.48 };
+export const LADDER = { x: 1.72, z: 0.95 };
+
+// Solid furniture: [x0, x1, z0, z1, height]
+export const SOLIDS = [
+  [-2.3, -0.72, -8.5, -7.55, 1.3], [0.72, 2.3, -8.5, -7.55, 1.3],     // helm, ballast
+  [-2.3, -1.45, -5.9, -3.3, 1.3], [1.45, 2.3, -5.9, -3.3, 1.3],       // sonar, weapons
+  [-0.2, 0.2, -2.6, -2.2, 2.6],                                       // periscope column
+  [-2.3, -0.75, -1.05, 1.15, 0.95],                                   // chart table
+  [-2.3, -1.05, 3.0, 7.9, 0.75], [1.35, 2.3, 3.0, 5.2, 0.75],         // bunks
+  [1.25, 2.3, 5.9, 7.9, 0.95],                                        // galley
+  [-2.3, -0.8, 9.9, 14.6, 1.35], [0.8, 2.3, 10.9, 14.6, 1.35],        // diesels
+  [-2.3, -1.0, 14.6, 16.2, 1.2], [1.0, 2.3, 14.6, 16.2, 1.2],         // gears and shafts
+  [-2.3, -1.88, -3.1, -1.25, 1.9], [1.88, 2.3, -3.1, -1.9, 1.9], [-2.3, -1.92, -9.85, -8.85, 1.9],   // equipment racks
+  [-1.56, -1.2, -7.24, -6.94, 1.1], [1.2, 1.56, -7.24, -6.94, 1.1], [-1.1, -0.84, -4.78, -4.42, 1.1], [0.84, 1.1, -4.78, -4.42, 1.1],   // chairs
+  [-2.3, 2.3, 16.2, 17, 2.5],                                         // aft panel
+  [-2.3, -0.86, -15.3, -10.0, 1.5], [0.86, 2.3, -15.3, -10.0, 1.5],   // torpedo racks and loading trays
+  [-2.3, 2.3, -17, -16.45, 2.5],                                      // tubes
+];
+
+// Stations: where you stand (seat), where you look, and how close you must be to use it.
+export const STATIONS = {
+  helm: { name: 'Helm', x: -1.38, y: 1.15, z: -7.9, seat: [-1.38, 1.62, -7.12], look: [-1.38, 1.27, -8.0] },
+  ballast: { name: 'Ballast', x: 1.38, y: 1.15, z: -7.9, seat: [1.38, 1.62, -7.12], look: [1.38, 1.27, -8.0] },
+  sonar: { name: 'Sonar', x: -1.8, y: 1.2, z: -4.6, seat: [-0.98, 1.62, -4.6], look: [-1.9, 1.27, -4.6] },
+  weapons: { name: 'Weapons', x: 1.8, y: 1.2, z: -4.6, seat: [0.98, 1.62, -4.6], look: [1.9, 1.27, -4.6] },
+  periscope: { name: 'Periscope', x: 0, y: 1.5, z: -2.3, seat: [0, 1.62, -1.75], look: [0, 1.58, -2.4] },
+  nav: { name: 'Nav chart', x: -1.4, y: 1.0, z: 0.05, seat: [-0.62, 1.95, 0.05], look: [-1.42, 0.95, 0.05] },
+  lookout: { name: 'Binoculars', x: 0, y: BRIDGE_Y + 1.25, z: -3.6, seat: [0, BRIDGE_Y + 1.66, -3.2], look: [0, BRIDGE_Y + 1.6, -9], top: true },
+};
+
+// Places to sit down and rest. The console chairs belong to their station, so one person at a time has both.
+// yaw is the way you face, out is where you stand when you get up, low drops the sailor onto a lower seat.
+const chair = (k, out) => { const { seat, look, name } = STATIONS[k]; return { name: `${name} chair`, x: seat[0], z: seat[2], yaw: Math.atan2(seat[0] - look[0], seat[2] - look[2]), out }; };
+export const SEATS = {
+  helm: chair('helm', [-0.9, -7.09]), ballast: chair('ballast', [0.9, -7.09]), sonar: chair('sonar', [-0.55, -4.6]), weapons: chair('weapons', [0.55, -4.6]),
+  benchF: { name: 'Mess bench', x: 1.7, z: 3.36, yaw: Math.PI, out: [1.05, 3.36], low: 0.05 },
+  benchA: { name: 'Mess bench', x: 1.7, z: 4.84, yaw: 0, out: [1.05, 4.84], low: 0.05 },
+};
+export const SIT_EYE = 1.34;
+
+export const TUBES = [
+  { x: -0.62, y: 1.72 }, { x: 0.62, y: 1.72 }, { x: -0.62, y: 0.78 }, { x: 0.62, y: 0.78 },
+].map((t) => ({ ...t, z: -16.35 }));
+
+// What it takes to load a tube. Index = step. machine: pull the lever once and it runs by itself.
+export const RACK = 6;                     // torpedoes each side can hold
+export const LOAD_STEPS = [null,
+  { name: 'Drain it and open the breech door', time: 1.4 }, { name: 'Pull the lever: torpedo onto the tray', time: 3, machine: true }, { name: 'Pull the lever: ram it into the tube', time: 3.4, machine: true },
+  { name: 'Connect the guidance cable', time: 1.3 }, { name: 'Shut and lock the breech door', time: 1.4 },
+];
+
+// Things you use by standing near them
+export const SPOTS = {
+  coffee: { x: 1.3, y: 1.15, z: 6.9 },
+  pump: { x: 1.55, y: 0.9, z: 9.6 },
+  ladderIn: { x: LADDER.x, y: 1.3, z: LADDER.z },
+  ladderTop: { x: 0, y: BRIDGE_Y + 0.1, z: -2.3 },
+};
+
+// Where pipes can burst, fires can start and machines can break.
+export const LEAK_SLOTS = [
+  [-2.12, 1.75, -15.8], [2.12, 1.8, -9.8], [-2.12, 1.7, -8.71], [2.12, 1.6, -6.9], [-2.12, 1.55, -6.7],
+  [2.12, 1.7, -1.6], [-2.12, 1.8, 1.8], [-2.12, 1.7, 8.2], [2.12, 1.6, 5.04], [2.12, 1.65, 2.74],
+  [-2.12, 1.7, 9.72], [2.12, 1.75, 10.3], [-2.12, 1.85, 15.4], [2.12, 1.8, 15.5],
+].map(([x, y, z]) => ({ x, y, z }));
+export const FIRE_SLOTS = [
+  [0.6, 0, -9.6], [-0.6, 0, -15.6], [0.9, 0, -6.3], [-0.6, 0, 1.8], [0.5, 0, 6.3], [-0.3, 0, 3.4],
+  [0, 0, 11.6], [0.1, 0, 15.3], [0.2, 0, 9.4],
+].map(([x, y, z]) => ({ x, y, z }));
+export const SYSTEMS = {
+  engine: { name: 'Turbine', x: -0.75, y: 1.1, z: 12.3 },
+  sonar: { name: 'Sonar set', x: -1.5, y: 0.7, z: -3.5 },
+  rudder: { name: 'Rudder motor', x: 0, y: 1.1, z: 16.1 },
+  periscope: { name: 'Periscope', x: 0, y: 2.1, z: -2.4 },
+};
+
+/** Keep a walking player inside the boat. Returns corrected x, z. */
+export function collideInside(x, z, doors, r = 0.27) {
+  x = clamp(x, -HALF_W + r, HALF_W - r);
+  z = clamp(z, -17 + r, 17 - r);
+  for (const [x0, x1, z0, z1] of SOLIDS) {
+    const px = clamp(x, x0, x1), pz = clamp(z, z0, z1);
+    const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz);
+    if (d >= r) continue;
+    if (d > 1e-5) { x = px + (dx / d) * r; z = pz + (dz / d) * r; continue; }
+    const pen = [x - x0 + r, x1 - x + r, z - z0 + r, z1 - z + r];
+    const m = Math.min(...pen), k = pen.indexOf(m);
+    if (k === 0) x = x0 - r; else if (k === 1) x = x1 + r; else if (k === 2) z = z0 - r; else z = z1 + r;
+  }
+  DOORS.forEach((dz, i) => {
+    const thick = 0.14, d = z - dz;
+    if (Math.abs(d) >= thick + r * 0.6) return;
+    if (!doors[i] || Math.abs(x) > DOOR_HALF + 0.3) z = dz + (d < 0 ? -1 : 1) * (thick + r * 0.6);
+    else x = clamp(x, -DOOR_HALF + r * 0.7, DOOR_HALF - r * 0.7);
+  });
+  return [x, z];
+}
+
+/** Keep a lookout inside the open bridge at the top of the sail. */
+export function collideTop(x, z) { return [clamp(x, -BRIDGE.w + 0.2, BRIDGE.w - 0.2), clamp(z, BRIDGE.z0 + 0.25, BRIDGE.z1 - 0.1), BRIDGE_Y]; }
+/** Distance along the hull (positive ahead) clamped to where there is hull. */
+export const onHull = (a) => clamp(a, -HULL.stern + 4, HULL.bow - 4);

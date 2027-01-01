@@ -1,0 +1,5 @@
+// A second player for trying things alone: node test/bot.js CODE [station] [port] [name]
+import { WebSocket } from 'ws'; import { STATIONS } from '../shared/world.js';
+const [, , room, station = 'ballast', port = 3000, name = 'Budi'] = process.argv, ws = new WebSocket(`ws://127.0.0.1:${port}/ws`), send = (m) => ws.send(JSON.stringify(m)); let s, n = 0;
+ws.on('open', () => send({ t: 'join', name, room })); ws.on('message', (d, bin) => { if (bin) return; const m = JSON.parse(d); if (m.t === 'error') { console.log(m.text); process.exit(1); } if (m.t === 'welcome') { const q = STATIONS[station].seat; send({ t: 'move', x: q[0], y: 0, z: q[2], yaw: 0, pitch: 0, mv: 0 }); send({ t: 'use', s: station }); if (station === 'ballast') send({ t: 'act', a: 'preset', v: 1 }); } if (m.t === 's') s = m; });
+process.stdin.on('data', (d) => { for (const l of String(d).split('\n')) if (l.trim()) send(JSON.parse(l)); }); ws.on('close', () => process.exit()); setInterval(() => { if (s && ++n % 10 === 0) console.log(s.sub.depth, s.players.map((p) => `${p.name}:${p.st}`).join(' ')); }, 1000);

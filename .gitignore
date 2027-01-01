@@ -1,0 +1,5 @@
+node_modules/
+*.exe
+tools/build/
+tools/sculpt/cache/
+_tmp/
