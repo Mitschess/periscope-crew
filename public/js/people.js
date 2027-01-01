@@ -21,8 +21,8 @@ export function sculptHead(P, i) {
 }
 // ---------- a whole sailor ----------
 const part = (parent, x, y, z, ...models) => { const p = new THREE.Group(); p.position.set(x, y, z); p.add(...models); parent.add(p); return p; };
-export function buildCrew(name, i) {
-  const P = PEOPLE[i % 6], sailor = P.kind === 'sailor', K = P.kind, slim = P.lady ? 0.85 : P.wide, arm = P.lady ? 0.82 : 1, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+export function buildCrew(name, i, wear = null) {
+  const P = { ...PEOPLE[i % 6], ...wear }, sailor = P.kind === 'sailor', K = P.kind, slim = P.lady ? 0.85 : P.wide, arm = P.lady ? 0.82 : 1, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const C = { cloth: P.suit, 'cloth:shirt': P.shirt, 'cloth:tee': '#eef0ee', 'cloth:flap': P.flap || P.trim, 'cloth:cuff': P.flap || P.trim, 'cloth:scarf': P.scarf, 'cloth:hips': P.suit, leather: P.glove || '#2b2523', 'leather:cuff': P.cuff, skin: P.skin, nail: P.nail, alt: P.line }, S = (n, s = 1, c = C) => sculpt(`${K}-${n}`, c, { mirror: s < 0 }), wide = (o, k = arm) => { o.scale.x *= k; o.scale.z *= k; return o; };
   body.scale.setScalar([1, 1, 0.95, 1.04, 0.96, 0.98][i % 6]);   // not everyone is the same height
   const torso = S('torso'); torso.scale.set(slim, 1, P.lady ? 0.94 : 1); body.add(torso);
@@ -48,7 +48,7 @@ export function animateCrew(f, dt, s) {
   }
   f.body.position.y = Math.abs(Math.sin(ph)) * 0.022 * mv - 0.008 * mv + Math.sin(f.t * 0.5) * 0.003; f.body.rotation.y = -sw * 0.07;
   f.body.rotation.x += ((s.down ? -1.5 : s.crank?.on > 0.3 ? -0.2 : s.mv > 0.1 ? -0.05 : 0) - f.body.rotation.x) * k; if (s.down) f.body.position.y = 0.2; f.drop = (f.drop || 0) + ((s.sit ? 1 : 0) - (f.drop || 0)) * k; f.body.position.y -= f.drop * 0.235; f.body.position.z = f.drop * 0.07; f.tag.position.y = 2.1 - f.drop * 0.235;
-  f.head.rotation.x = clamp(s.pitch * 0.6, -0.5, 0.5); f.head.rotation.y += ((s.turn ?? 0) + busyLook(f.t) * (mv > 0.1 || s.turn ? 0.3 : 1) - f.head.rotation.y) * Math.min(1, dt * 4); f.held.visible = !!s.carry; if (f.wrench) { f.wrench.visible = !!s.work; f.arms.forEach((h, i) => { h.fist.visible = s.carry || (i > 0 && (!!s.work || s.crank?.on > 0.3)); h.rest.visible = !h.fist.visible; h.fist.rotation.y = s.carry ? (i ? -1 : 1) * PI / 2 : 0; }); } for (const e of f.eyes) { e.rotation.y = Math.sin(f.t * 0.61) * 0.16 + Math.sin(f.t * 1.7) * 0.05; e.rotation.x = Math.sin(f.t * 0.43 + 1) * 0.05; }
+  f.head.rotation.x = clamp(s.pitch * 0.6, -0.5, 0.5); f.head.rotation.y += ((s.turn ?? 0) + busyLook(f.t) * (mv > 0.1 || s.turn ? 0.3 : 1) - f.head.rotation.y) * Math.min(1, dt * 4); f.held.visible = !!s.carry && !s.box; if (f.wrench) { f.wrench.visible = !!s.work; f.arms.forEach((h, i) => { h.fist.visible = s.carry || (i > 0 && (!!s.work || s.crank?.on > 0.3)); h.rest.visible = !h.fist.visible; h.fist.rotation.y = s.carry ? (i ? -1 : 1) * PI / 2 : 0; }); } for (const e of f.eyes) { e.rotation.y = Math.sin(f.t * 0.61) * 0.16 + Math.sin(f.t * 1.7) * 0.05; e.rotation.x = Math.sin(f.t * 0.43 + 1) * 0.05; }
 }
 /** Bends shoulder and elbow so that the fist is where the hand on the valve has to be. */
 const _T = new THREE.Vector3(), _H = new THREE.Vector3(), _Q = new THREE.Quaternion(), UP = 0.28, FORE = 0.33;

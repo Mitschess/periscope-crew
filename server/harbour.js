@@ -1,6 +1,5 @@
 // The home harbour: tugs, the loading hatch, the crane, stores and repairs.
-import { PORT, SUB_REST, LADDER, clamp, lerp, wrap, wrap360, roomAt } from '../shared/world.js';
-import { MISSIONS } from '../shared/missions.js';
+import { PORT, SUB_REST, LADDER, clamp, wrap, wrap360, } from '../shared/world.js';
 import { FULL, HATCH, HOLD, LEVERS, STACK, STORES, ROADS, TUG_RANGE, SAFE_RANGE, TUG_SPEED, toPort, fromPort } from '../shared/harbour.js';
 const ease = (t) => t * t * (3 - 2 * t), ramp = (a, b, v) => ease(clamp((v - a) / (b - a), 0, 1));
 const at = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
@@ -50,7 +49,7 @@ export class Harbour {
     if (this.k === 'sea') {
       if (this.call && (this.call -= dt) <= 0) { this.call = 0; g.nextPatrol(); }
       if (d > TUG_RANGE + 50 || this.t > 75 || this.home || g.crew?.cmd === 'home') this.armed = true;
-      if (this.armed && d < TUG_RANGE && s.depth < 1.5 && s.want < 1.5 && Math.abs(s.speed) < TUG_SPEED) { const [x, z] = toPort(s.x, s.z); this.k = 'in'; this.t = 0; this.from = { x, z, h: s.h }; this.dur = clamp(Math.hypot(x, z) / 5, 12, 26); g.emit('tugs'); g.log('Tugs have our lines', 'good'); }
+      if (this.armed && d < TUG_RANGE && s.depth < 1.5 && s.want < 1.5 && Math.abs(s.speed) < TUG_SPEED && (!g.at('helm')?.ai || this.home || this.call || g.crew?.cmd === 'home')) { const [x, z] = toPort(s.x, s.z); this.k = 'in'; this.t = 0; this.from = { x, z, h: s.h }; this.dur = clamp(Math.hypot(x, z) / 5, 12, 26); g.emit('tugs'); g.log('Tugs have our lines', 'good'); }
       return;
     }
     Object.assign(s, { want: 0, speed: 0, turn: 0, silent: false, blow: 0 });
@@ -68,7 +67,7 @@ export class Harbour {
     const need = this.need; if (!this.touched && !this.open && need && this.t > 2.5) { this.open = true; g.emit('hatch', { open: true }); } if (this.open && !this.touched && !need && !this.crane && this.hatch >= 1) { this.open = false; g.emit('hatch', { open: false }); }
     const hand = [...g.players.values()].find((p) => p.deck && p.work === 'crane' && at(p, LEVERS, 2.2)), was = this.crane;
     if ((need || was > 0.765) && (this.hatch >= 1 || was < 0.44 || was > 0.86)) { this.crane += dt / (hand ? 5.5 : 10); if (this.hatch < 1 && this.crane > 0.44 && was <= 0.44) this.crane = 0.44; if (was < 0.765 && this.crane >= 0.765) { const q = s.rack[0] <= s.rack[1] ? 0 : 1; s.rack[q]++; g.emit('craned', { left: this.need }); g.log(`Torpedo below. ${g.reserve} in the racks`, 'good'); } if (this.crane >= 1) this.crane = 0; } else if (!need && was < 0.765) this.crane = 0;
-    if (this.boxes.length) { this.carry += dt / 9; if (this.carry >= 1) { this.carry = 0; this.stow(this.boxes.shift()); } } else this.carry = 0;
+    if (this.boxes.length) { this.carry += dt / 10; if (this.carry >= 1) { this.carry = 0; this.stow(this.boxes.shift()); } } else this.carry = 0;
     if (this.ready && !this.told) { this.told = true; g.emit('ready'); g.log('Loaded and ready for sea', 'good'); } if (!this.ready) this.told = false;
   }
   view() { const r = (v) => Math.round(v * 1000) / 1000; return { k: this.k, t: r(this.t), hatch: r(this.hatch), open: this.open, crane: r(this.crane), need: this.need, boxes: this.boxes, carry: r(this.carry), ready: this.ready, home: this.home, call: this.call > 0 ? 1 : 0, safe: this.safe }; }

@@ -3,7 +3,7 @@
 import { PORT, HULL, SUB_REST, FLOOR_Y, DECK_Y, SAIL, clamp, lerp } from './world.js';
 
 export const QUAY_Y = 2.6 - (SUB_REST + FLOOR_Y);          // top of the quay, 2.6 m over the sea
-export const HATCH = { x: 0, z: -13.78, x0: -0.66, x1: 0.66, z0: -15.0, z1: -12.55 };   // weapons loading hatch on deck
+export const HATCH = { x: 0, z: -13.78, x0: -0.66, x1: 0.66, z0: -15.0, z1: -12.55, lid: -1.1 };   // weapons loading hatch on deck
 export const HOLD = { x: 0, y: DECK_Y, z: 9.6 };           // round hatch behind the sail: crates go down here
 export const SIDE = { x: 1.72, z: -3.0 };                  // foot of the rungs on the right side of the sail
 export const GANGWAY = { x0: 1.5, x1: 6.5, z0: 6.5, z1: 7.9 };
@@ -21,7 +21,7 @@ const top = (x) => DECK_Y - HULL.r + Math.sqrt(HULL.r * HULL.r - x * x);
 /** Height of whatever you can stand on at x, z outside the boat, or null. */
 export function footing(x, z, moored, hatch, r = 0.27) {
   const hit = (b) => x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r;
-  if (Math.abs(x) <= 2.02 && z > -17.5 && z < 20 && !hit([-SAIL.w - 0.02, SAIL.w + 0.02, SAIL.z0, SAIL.z1]) && !(hatch > 0.1 && hit([HATCH.x0, HATCH.x1, HATCH.z0, HATCH.z1]))) return top(x);
+  if (Math.abs(x) <= 2.02 && z > -17.5 && z < 20 && !hit([-SAIL.w - 0.02, SAIL.w + 0.02, SAIL.z0, SAIL.z1]) && !(hatch > 0.1 && hit([HATCH.lid, HATCH.x1, HATCH.z0, HATCH.z1]))) return top(x);
   if (!moored) return null;
   if (x > GANGWAY.x0 && x < GANGWAY.x1 && z > GANGWAY.z0 + 0.2 && z < GANGWAY.z1 - 0.2) return lerp(top(2), QUAY_Y, clamp((x - 2) / 4, 0, 1)) + 0.1;
   if (x > QUAY[0] && x < QUAY[1] && z > QUAY[2] && z < QUAY[3] && !QUAY_SOLIDS.some(hit)) return QUAY_Y;
@@ -39,8 +39,12 @@ export const fromPort = (x, z) => ({ x: PORT.x + x * C - z * N, z: PORT.z + x * 
 export const ROADS = fromPort(-60, 0);                     // where the tugs wait
 export const TUG_RANGE = 120, SAFE_RANGE = 340, TUG_SPEED = 6.2;
 
-/** Where the load hangs for crane position c (0..1). Returns jib angle, height of the load over the quay, and how far it is tipped. */
+/** The sea is quiet inside the harbour: share of the waves at this distance from the roads. */
+export const calmAt = (d) => lerp(0.15, 1, clamp((d - 120) / 380, 0, 1));
+
+/** The load for crane position c (0..1): jib angle a, trolley distance r, height y over the quay, tip (nose down), full = a torpedo hangs on it. It slides into the hatch along its own length. */
 export function craneAt(c) {
   const sm = (a, b) => { const t = clamp((c - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lorry = Math.atan2(LORRY.x - CRANE.x, LORRY.z - CRANE.z), hole = Math.atan2(HATCH.x - CRANE.x, HATCH.z - CRANE.z), turn = ((hole - lorry + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-  return { a: lorry + turn * (sm(0.16, 0.44) - sm(0.84, 1)), y: 1.5 + 4.3 * sm(0, 0.16) - 8.3 * sm(0.52, 0.76) + 8.3 * sm(0.77, 0.86) - 4.3 * sm(0.95, 1), tip: 0.95 * sm(0.42, 0.55), full: c < 0.765 };
+  const tip = 0.95 * (sm(0.42, 0.55) - sm(0.86, 0.94)), y = 1.5 + 4.3 * sm(0, 0.16) - 9.4 * sm(0.52, 0.76) + 9.4 * sm(0.77, 0.86) - 4.3 * sm(0.95, 1), a = lorry + turn * (sm(0.16, 0.44) - sm(0.84, 1)), x = CRANE.x + Math.sin(a) * CRANE.r, z = CRANE.z + Math.cos(a) * CRANE.r + tip / 0.95 * y * 0.715;
+  return { a: Math.atan2(x - CRANE.x, z - CRANE.z), r: Math.hypot(x - CRANE.x, z - CRANE.z), x, z, y, tip, full: c < 0.765 };
 }

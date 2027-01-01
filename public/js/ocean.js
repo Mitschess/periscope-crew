@@ -1,7 +1,8 @@
 // Sky, sun, sea, islands and the underwater world.
 // The sky with its clouds is rendered into a cube map when the weather changes; the sea and every metal surface reflect that map.
 import * as THREE from 'three';
-import { ISLANDS, groundHeight, waveHeight } from '/shared/world.js';
+import { ISLANDS, PORT, groundHeight, waveHeight } from '/shared/world.js';
+import { toPort } from '/shared/harbour.js';
 import { rnd, noise, fbm, surface, mergeGeometries } from './kit.js';
 import { SEA, seaUniforms, seaCore, seaFrag, glslWaves, glslSlope } from './sea/water.js';
 import { Waves, TILE, CAUSTIC } from './sea/waves.js';
@@ -84,6 +85,7 @@ void main(){
   vec3 body=uSea[8].rgb*(.62+.38*nv)+uScat*((.07+.5*back+.16*max(0.,dot(n,uSunDir)))*(.25+1.05*thick)+.55*back*max(0.,dot(g,-sh))*thick);      // light shines through the tops of the waves
   float shore=0.,shelf=0.;
   for(int i=0;i<${ISLANDS.length};i++){ float d=length(p-uIsl[i].xy)/uIsl[i].z; if(d>1.8) continue; shelf=max(shelf,1.-smoothstep(1.02,1.55,d)); float w=d*9.-uTime*.16+lazy.b*.12; shore=max(shore,(1.-smoothstep(1.02,1.22,d))*pow(.5+.5*sin(w*6.283),3.)); }
+  { vec2 hq=p-vec2(${PORT.x.toFixed(2)},${PORT.z.toFixed(2)}); float hx=hq.x*${Math.cos(PORT.h).toFixed(5)}+hq.y*${Math.sin(PORT.h).toFixed(5)}, hz=abs(-hq.x*${Math.sin(PORT.h).toFixed(5)}+hq.y*${Math.cos(PORT.h).toFixed(5)}-8.), hb=smoothstep(-100.,-75.,hx)*(1.-smoothstep(76.,100.,hz)); shore*=1.-hb; shelf*=1.-hb; }
   body=mix(body,uScat*.9+uSea[8].rgb*.8,shelf*.45);
   float clear=(1.-F)*max(exp(-dist*.006),shelf*.5); vec3 col=body*(1.-F-clear)+sky*F;      // what lies below shows through the rest
   float fine=texture2D(uWav,p/2.3+g*.3).a, froth=texture2D(uWav,p.yx/.83+g*.5).a; pat=mix(pat*1.15+.02,pat*.5+fine*.38+froth*.18-.02,n3);   // broken, lacy foam pattern
@@ -148,7 +150,7 @@ export class Environment {
     const rock = surface(512, 9, (u, v) => { const a = fbm(u, v, 5, 7, 700), b = 1 - Math.abs(fbm(u, v, 9, 5, 710) * 2 - 1); return [0.55 + a * 0.35 + b * 0.18, a * 0.7 + b * 0.5, 0.86 + a * 0.12]; });
     const mat = new THREE.MeshStandardMaterial({ ...rock, vertexColors: true, metalness: 0, normalScale: new THREE.Vector2(1.1, 1.1) }); mat.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(uSea[8].w>.5&&vSeaW.y<-.75&&max(abs(vSeaW.x-uSea[10].x),abs(vSeaW.z-uSea[10].y))<uSea[9].w) discard;'); };   // near the camera the detailed sea floor takes over
     const pal = { rock: C('#6f6a62'), rock2: C('#4c4843'), sand: C('#a39478'), wet: C('#4d4a40'), grass: C('#4d5a2c'), grass2: C('#2f3f20'), bed: C('#4b4a3c'), bed2: C('#2b3432') }, c = new THREE.Color(), rough = (x, z) => fbm(x / 300 + 50, z / 300 + 50, 24, 5, 720) - 0.5;
-    const shape = (x, z) => { const y = groundHeight(x, z); return y > -3 ? y + rough(x, z) * Math.min(1, (y + 3) / 7) * 9 : y; };
+    const shape = (x, z) => { const y = groundHeight(x, z), [hx, hz] = toPort(x, z); if (hx > 4 && hx < 78 && Math.abs(hz - 8) < 84) return y; return y > -3 ? y + rough(x, z) * Math.min(1, (y + 3) / 7) * 9 : y; };
     this.shape = shape; const tint = (x, y, z, ny) => { const n = noise(x / 9 + 900, z / 9 + 900, 4096, 3), m = noise(x / 34 + 900, z / 34 + 900, 4096, 4); if (y > 1.6) { c.copy(pal.grass).lerp(pal.grass2, n); const k = Math.min(1, Math.max(0, (0.87 - ny) * 5 + (m - 0.6) * 1.6)); c.lerp(n > 0.5 ? pal.rock : pal.rock2, k); if (y < 4.2) c.lerp(pal.sand, (4.2 - y) / 2.6 * (ny > 0.8 ? 0.9 : 0.15)); } else if (y > -1) c.copy(pal.wet).lerp(pal.rock2, n); else c.copy(pal.bed).lerp(pal.bed2, n * 0.6 + m * 0.4); return c.multiplyScalar(1.15 + (m - 0.5) * 0.3); };
     const patch = (x0, z0, size, seg, drop = 0) => {
       const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2).translate(x0, 0, z0), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv;
@@ -159,9 +161,9 @@ export class Environment {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const q = cv.getContext('2d'), r = rnd(5); q.strokeStyle = '#3a2d20'; q.lineWidth = 7; q.beginPath(); q.moveTo(128, 512); q.lineTo(128, 30); q.stroke();
     for (let y = 26; y < 486; y += 2.6) { const w = (y - 14) * 0.235 * (0.72 + 0.28 * Math.sin(y * 0.27)); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const l = w * (0.5 + r() * 0.55), v = 26 + r() * 46 + (s > 0 ? 12 : 0); q.strokeStyle = `rgb(${v * 0.72},${v},${v * 0.56})`; q.lineWidth = 2 + r() * 2.6; q.beginPath(); q.moveTo(128 + s * r() * l * 0.3, y); q.quadraticCurveTo(128 + s * l * 0.6, y + 5, 128 + s * l, y + 9 + r() * 11); q.stroke(); } }
     const tt = new THREE.CanvasTexture(cv); tt.colorSpace = THREE.SRGBColorSpace; const cards = [0, 1, 2, 3, 4, 5].map((i) => new THREE.PlaneGeometry(4.6, 9.4).translate(0, 4.4, 0).rotateY(i * Math.PI / 3)), tree = mergeGeometries(cards), nn = tree.attributes.normal, pp = tree.attributes.position; for (let i = 0; i < nn.count; i++) { const v = new THREE.Vector3(pp.getX(i), 3.4, pp.getZ(i)).normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
-    const spots = []; for (const i of ISLANDS) for (let k = 0; k < 1500; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * i.r * 0.95, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, y = shape(x, z); if (y > 4.5 && noise(x / 26 + 900, z / 26 + 900, 4096, 9) > 0.5) spots.push([x, y - 0.5, z]); }
+    const spots = []; for (const i of ISLANDS) for (let k = 0; k < 1500; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * i.r * 0.95, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, y = shape(x, z), [hx, hz] = toPort(x, z); if (!(hx > -5 && hx < 62 && Math.abs(hz - 8) < 78) && y > 4.5 && noise(x / 26 + 900, z / 26 + 900, 4096, 9) > 0.5) spots.push([x, y - 0.5, z]); }
     const im = new THREE.InstancedMesh(tree, new THREE.MeshStandardMaterial({ map: tt, alphaTest: 0.38, color: new THREE.Color(1.25, 1.3, 1.1), roughness: 1 }), spots.length), o = new THREE.Object3D(); spots.forEach((s, k) => { o.position.set(...s); o.rotation.y = r() * 6; const h = 0.55 + r() * 0.85; o.scale.set(h * (0.85 + r() * 0.3), h, h); o.updateMatrix(); im.setMatrixAt(k, o.matrix); }); im.frustumCulled = false; this.scene.add(im); this.trees = im;
-    const stones = []; for (const i of ISLANDS) for (let k = 0; k < 130; k++) { const a = r() * 6.28, d = (0.86 + r() * 0.3) * i.r, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, y = shape(x, z); if (y > -5 && y < 7) stones.push([x, y, z]); }
+    const stones = []; for (const i of ISLANDS) for (let k = 0; k < 130; k++) { const a = r() * 6.28, d = (0.86 + r() * 0.3) * i.r, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, y = shape(x, z), [hx, hz] = toPort(x, z); if (!(hx > -110 && hx < 70 && Math.abs(hz - 8) < 76) && y > -5 && y < 7) stones.push([x, y, z]); }
     const sg = new THREE.IcosahedronGeometry(1, 3), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), k = 0.72 + 0.55 * noise(x * 1.7 + y + 40, z * 1.7 - y + 40, 4096, 6); sp.setXYZ(i, x * k, y * k, z * k); } sg.computeVertexNormals(); const rm = new THREE.MeshStandardMaterial({ ...rock, color: '#77726a' });
     const st = new THREE.InstancedMesh(sg, rm, stones.length); stones.forEach((s, k) => { o.position.set(...s); o.rotation.set(r() * 3, r() * 3, r() * 3); o.scale.set(1 + r() * 4, 0.8 + r() * 2.6, 1 + r() * 4); o.updateMatrix(); st.setMatrixAt(k, o.matrix); }); st.frustumCulled = false; this.scene.add(st);
   }

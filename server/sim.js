@@ -5,7 +5,7 @@ import {
 } from '../shared/world.js';
 import { Crew, ORDERS } from './crew.js';
 import { Harbour } from './harbour.js';
-import { HATCH, SIDE, collideDeck } from '../shared/harbour.js';
+import { HATCH, SIDE, calmAt, collideDeck } from '../shared/harbour.js';
 import { MISSIONS } from '../shared/missions.js';
 import * as Mission from './missions.js';
 
@@ -200,12 +200,12 @@ export class Game {
     const s = this.sub, h = this.harbour;
     if (p.down > 0 || p.station || p.seat) return;
     if (p.deck) {
-      if (to === 'hatch' && h?.open && h.hatch > 0.9 && this.near(p, HATCH, 2.6)) { if (h.crane > 0.5 && h.crane < 0.88) return this.emit('deny', { id: p.id, text: 'A torpedo is coming down there' }); h.drop(p); Object.assign(p, { top: false, deck: false, x: 0, y: 0, z: -13.2 }); } else if (to === 'bridge' && this.near(p, SIDE, 2)) { h?.drop(p); Object.assign(p, { deck: false, x: 0, y: BRIDGE_Y, z: -2.9 }); } else return;
+      if (to === 'hatch' && h?.open && h.hatch > 0.9 && this.near(p, HATCH, 2.6)) { if (h.crane > 0.5 && h.crane < 0.88) return this.emit('deny', { id: p.id, text: 'A torpedo is coming down there' }); h.drop(p); Object.assign(p, { top: false, deck: false, x: 0, y: 0, z: -12.5 }); } else if (to === 'bridge' && this.near(p, SIDE, 2)) { h?.drop(p); Object.assign(p, { deck: false, x: 0, y: BRIDGE_Y, z: -2.9 }); } else return;
     } else if (p.top && to === 'deck') {
       if (Math.abs(s.speed) > 4.5 && h?.k !== 'in') return this.emit('deny', { id: p.id, text: 'Too fast to walk on deck: slow down first' });
       Object.assign(p, { deck: true, x: SIDE.x, y: DECK_Y - 0.36, z: SIDE.z });
     } else if (!p.top && to === 'hatch') {
-      if (!h?.open || h.hatch < 0.9 || !this.near(p, { x: 0, z: -13.4 }, 1.8)) return;
+      if (!h?.open || h.hatch < 0.9 || !this.near(p, { x: 0.5, z: -12.5 }, 2)) return;
       if (h.crane > 0.5 && h.crane < 0.88) return this.emit('deny', { id: p.id, text: 'A torpedo is coming down there' });
       Object.assign(p, { top: true, deck: true, x: 0, y: DECK_Y, z: -11.9 });
     } else if (p.top) {
@@ -633,7 +633,7 @@ export class Game {
     let floor = -1e9;
     for (const k of [0, HULL.bow - 2, 4 - HULL.stern]) floor = Math.max(floor, groundHeight(nx + f.x * k, nz + f.z * k));
     const maxDepth = SUB_REST - (floor + HULL.r + 0.8);
-    if (maxDepth < 0) {
+    if (maxDepth < 0 && !held) {
       if (Math.abs(s.speed) > 1) { this.damageSub(5 + Math.abs(s.speed) * 2, 'The boat was wrecked on the rocks'); this.log('We ran aground!', 'bad'); }
       s.speed *= -0.45; s.throttle = 1;
       // nudge back toward open water
@@ -655,7 +655,7 @@ export class Game {
       if (!this.edgeT || this.time - this.edgeT > 15) { this.edgeT = this.time; this.log('Edge of the patrol area: turn back', 'warn'); }
     }
     s.depth = depth;
-    const bob = clamp(1 - depth / 9, 0, 1), amp = this.weather.amp * (held ? 0.08 : 1), t = this.time;
+    const bob = clamp(1 - depth / 9, 0, 1), amp = this.weather.amp * (held ? 0.08 : this.harbour ? calmAt(this.harbour.far) : 1), t = this.time;
     const wv = (k, side = 0) => waveHeight(s.x + f.x * k - f.z * side, s.z + f.z * k + f.x * side, t, amp);
     s.y = SUB_REST - depth + wv(0) * 0.55 * bob;
     s.pitch = lerp(s.pitch, clamp(s.vy * 0.055, -0.22, 0.22) + Math.atan2(wv(20) - wv(-30), 50) * 0.6 * bob, Math.min(1, dt * 2));
