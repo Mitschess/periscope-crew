@@ -1,7 +1,7 @@
 // Shipyard: shapes, plating and markings shared by every vessel. All in metres, bow toward -Z, sea level (or the hull centre line) at y = 0.
 import * as THREE from 'three';
 import { Kit, surface, fbm, noise, materials, mergeGeometries, rnd, toCreasedNormals } from '../kit.js';
-import { NOISE } from '../sculpt.js';
+import { NOISE, useNoise } from '../sculpt.js';
 
 export const PI = Math.PI, TAU = PI * 2, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 export { rnd };
@@ -66,6 +66,7 @@ const AGE = {
     float fall=smoothstep(.55,.8,run)*side; c=mix(c,c*1.5+.006,fall*.28); aR=mix(1.,.5,(1.-smoothstep(line,line+.9,q.y))*.8)*mix(1.,.8,gone); aR*=mix(1.,.82,smoothstep(.6,.8,big));`,
 };
 const weather = (kind, base, rusty = 1) => { base.customProgramCacheKey = () => 'ship' + kind + rusty; base.onBeforeCompile = (s) => {
+  useNoise(s);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ, vQN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position; vQN=normal;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ, vQN; ${NOISE} float aR=1.;`).replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 q=vQ, N=normalize(vQN), c=diffuseColor.rgb; ${AGE[kind].replaceAll('RUSTY', rusty.toFixed(2))} diffuseColor.rgb=c; }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*aR,.08,1.);'); }; return base; };
 let MS; export function shipMaterials() {

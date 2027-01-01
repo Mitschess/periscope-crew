@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Kit, sign, materials, rnd, noise, fbm, surface, roomEnv, loft } from './kit.js';
 import { torpedoKit } from './models.js';
-import { plain, sculpt, NOISE, TINTS } from './sculpt.js';
+import { plain, sculpt, NOISE, TINTS, useNoise } from './sculpt.js';
 import { addDetail } from './detail.js';
 import { puffTexture } from './ocean.js';
 import { Loader } from './loader.js';
@@ -237,7 +237,7 @@ this.lamps.push({ bulb, x, z, col: new THREE.Color(col), power, phase: z });
     const t = surface(256, 5, (u, v) => [1, fbm(u, v, 5, 4, 800) * 1.2, 0.05]); this.waterN = t.normalMap; t.normalMap.repeat.set(2.2, 4); t.map.dispose(); t.roughnessMap.dispose(); const U = this.fxU ??= { t: { value: 0 } }; this.drips = Array.from({ length: 4 }, () => new THREE.Vector3(0, 0, 0)); this.feet = Array.from({ length: 6 }, () => new THREE.Vector3(0, 0, 0));
     const m0 = new THREE.MeshStandardMaterial({ color: '#173b3c', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.9, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 1.1, side: THREE.DoubleSide });
     // teal bilge water with lacy foam where it laps the walls and where a leak pours in
-    m0.onBeforeCompile = (s) => { s.uniforms.t = U.t; s.uniforms.dr = { value: this.drips }; s.uniforms.ft = { value: this.feet }; s.uniforms.sd = { value: SOLIDS.map((b) => new THREE.Vector4(b[0], b[1], b[2], b[3])) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=(modelMatrix*vec4(position,1.)).xyz;');
+    m0.onBeforeCompile = (s) => { useNoise(s); s.uniforms.t = U.t; s.uniforms.dr = { value: this.drips }; s.uniforms.ft = { value: this.feet }; s.uniforms.sd = { value: SOLIDS.map((b) => new THREE.Vector4(b[0], b[1], b[2], b[3])) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ; uniform float t; uniform vec3 dr[4]; uniform vec3 ft[6]; uniform vec4 sd[${SOLIDS.length}]; float foamK; ${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 q=vec3(vQ.x,t*.16,vQ.z); vec2 wob=vec2(n3(q*2.3+4.),n3(q*2.3+19.))-.5; q.xz+=wob*.35; float near=smoothstep(.55,0.,${W.toFixed(2)}-abs(vQ.x))*.62; for(int i=0;i<4;i++) if(dr[i].z>0.){ float d=distance(vQ.xz,dr[i].xy); near=max(near,smoothstep(1.25,.1,d)*.95+.14*sin(d*20.-t*8.)*smoothstep(1.6,.3,d)); }
         for(int i=0;i<${SOLIDS.length};i++){ vec2 e=max(vec2(sd[i].x-vQ.x,sd[i].z-vQ.z),vec2(vQ.x-sd[i].y,vQ.z-sd[i].w)); near=max(near,smoothstep(.2,0.,length(max(e,0.)))*.42); } for(int i=0;i<6;i++) if(ft[i].z>0.){ float d=distance(vQ.xz,ft[i].xy); near=max(near,smoothstep(.5,.16,d)*.95+.2*sin(d*34.-t*7.)*smoothstep(.75,.25,d)); }
@@ -288,7 +288,7 @@ void main(){ vec2 p=vec2((v.x-.5)*2.,v.y); float q=t*(1.25+fract(seed*.37)*.5)+s
     this.t += dt; const t = this.t, s = snap.sub, want = s.battle || snap.phase === 'lost' ? 1 : 0; if (this.fxU) this.fxU.t.value = t; this.alert += (want - this.alert) * Math.min(1, dt * 2);
     const red = this.red ??= new THREE.Color('#ff2a1a'), pw = s.battery <= 0 ? 0.3 : 1; this.shock = Math.max(0, (this.shock || 0) - dt * 1.4);
     const near = [...this.lamps].sort((a, b) => Math.abs(a.z - eyeZ) - Math.abs(b.z - eyeZ)).slice(0, 5); for (const o of this.spots) if (!near.includes(o.lamp)) { o.lamp = near.find((l) => !this.spots.some((k) => k.lamp === l)); o.q.position.set(o.lamp.x, CEIL - 0.16, o.lamp.z); o.q.target.position.set(o.lamp.x, 0, o.lamp.z); o.q.shadow.needsUpdate = true; }
-    this.spots[this.turn = (this.turn + 1) % 5].q.shadow.needsUpdate = true;
+    if ((this.beat = (this.beat || 0) + 1) % (this.lampRest || 1) === 0) this.spots[this.turn = (this.turn + 1) % 5].q.shadow.needsUpdate = true;
     for (const z of this.moving(snap, dt, eyeZ)) for (const o of this.spots) if (Math.abs(o.q.position.z - z) < 5) o.q.shadow.needsUpdate = true;
     for (const l of this.lamps) { l.f = (pw < 1 && Math.sin(t * 23 + l.phase) > 0.6 ? 0.15 : 1) * pw * (1 - this.shock * (Math.sin(t * 61 + l.phase) > 0 ? 0.85 : 0)); (l.now ??= new THREE.Color()).copy(l.col).lerp(red, this.alert * 0.9); l.bulb.material.color.copy(l.now).multiplyScalar(0.12 + l.f * (1.08 - this.alert * 0.45)); }
     for (const { q, lamp: l } of this.spots) { q.color.copy(l.now); q.intensity = l.power * 1.5 * l.f * (1 - this.alert * 0.45) * (1 - THREE.MathUtils.smoothstep(Math.abs(l.z - eyeZ), 7.5, 10.6)); }

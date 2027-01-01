@@ -1,16 +1,15 @@
-// Sculpts the detailed models and packs them into public/models. Run: node tools/sculpt/build.mjs [name ...]
-import fs from 'node:fs'; import { gzipSync } from 'node:zlib'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+// Sculpts the detailed models into tools/sculpt/cache. Run: node tools/sculpt/build.mjs [name ...], then node tools/sculpt/light.mjs
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { mesh } from './sdf.mjs'; import { JOBS } from './jobs.mjs';
-const here = path.dirname(fileURLToPath(import.meta.url)), cache = path.join(here, 'cache'), out = path.join(here, '../../public/models');
+const here = path.dirname(fileURLToPath(import.meta.url)), cache = path.join(here, 'cache');
 if (!isMainThread) { const [name, i] = workerData, { mat, f, lo, hi, step, ...o } = JOBS[name][i], m = mesh(f, lo, hi, step, o); parentPort.postMessage({ mat, ...m, pos: Float32Array.from(m.pos), idx: Uint32Array.from(m.idx) }); }
 else {
-  const want = process.argv.slice(2), names = Object.keys(JOBS).filter((n) => !want.length || want.some((w) => n.startsWith(w))), todo = names.flatMap((n) => JOBS[n].map((_, i) => [n, i])), got = {}; fs.mkdirSync(cache, { recursive: true }); fs.mkdirSync(out, { recursive: true }); const t0 = Date.now();
+  const want = process.argv.slice(2), names = Object.keys(JOBS).filter((n) => !want.length || want.some((w) => n.startsWith(w))), todo = names.flatMap((n) => JOBS[n].map((_, i) => [n, i])), got = {}; fs.mkdirSync(cache, { recursive: true }); const t0 = Date.now();
   await Promise.all(Array.from({ length: 12 }, async () => { while (todo.length) { const j = todo.shift(); (got[j[0]] ??= [])[j[1]] = await new Promise((r, x) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: j }); w.on('message', r); w.on('error', x); }); } }));
   for (const n of names) { // pack one model: 16 bit positions, 8 bit normals and shading
     const bufs = [], parts = []; let at = 0; const put = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - b.length % 4) % 4; bufs.push(b, Buffer.alloc(pad)); const o = at; at += b.length + pad; return o; };
     for (const m of got[n]) { if (!m.idx.length) continue; const c = m.pos.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; m.pos.forEach((v, i) => { const k = i % 3; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }); const q = Uint16Array.from(m.pos, (v, i) => Math.round((v - lo[i % 3]) / (hi[i % 3] - lo[i % 3]) * 65535)); parts.push({ mat: m.mat, n: c, tri: m.idx.length / 3, lo, hi, pos: put(q), nor: put(m.nor), wear: put(m.wear), col: m.col ? put(m.col) : -1, idx: put(c < 65536 ? Uint16Array.from(m.idx) : m.idx) }); }
     fs.writeFileSync(path.join(cache, n + '.json'), JSON.stringify(parts)); fs.writeFileSync(path.join(cache, n + '.bin'), Buffer.concat(bufs)); console.log(n, parts.map((p) => `${p.mat} ${p.tri}`).join(', '), Math.round(at / 1024) + ' KB');
   }
-  const index = {}, all = []; let at = 0; for (const n of Object.keys(JOBS)) { const f = path.join(cache, n + '.bin'); if (!fs.existsSync(f)) continue; const b = new Uint8Array(fs.readFileSync(f)), parts = JSON.parse(fs.readFileSync(path.join(cache, n + '.json'))), delta = (a, k) => { for (let i = a.length - 1; i >= k; i--) a[i] -= a[i - k]; }; for (const p of parts) { delta(new Uint16Array(b.buffer, p.pos, p.n * 3), 3); delta(new (p.n < 65536 ? Uint16Array : Uint32Array)(b.buffer, p.idx, p.tri * 3), 1); } index[n] = { at, size: b.length, parts }; all.push(b); at += b.length; }
-  fs.writeFileSync(path.join(out, 'sculpt.bin.gz'), gzipSync(Buffer.concat(all), { level: 9 })); fs.writeFileSync(path.join(out, 'sculpt.json'), JSON.stringify(index)); console.log('total', Math.round(at / 1024), 'KB in', ((Date.now() - t0) / 1000).toFixed(1), 's');
+  console.log('sculpted in', ((Date.now() - t0) / 1000).toFixed(1), 's. Now run: node tools/sculpt/light.mjs');
 }

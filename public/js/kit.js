@@ -1,7 +1,7 @@
 // Art kit: physically based surfaces generated in code (colour, bumps, shine), and a builder that merges parts into few draw calls.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NOISE } from './sculpt.js';
+import { NOISE, useNoise } from './sculpt.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 // One stray pixel with a huge highlight would bloom into a glowing ball, so every surface has a brightest value.
 THREE.ShaderChunk.opaque_fragment = 'outgoingLight = (dot(outgoingLight, vec3(1.)) < 1e6) ? min(outgoingLight, vec3(3.5)) : vec3(0.);\n' + THREE.ShaderChunk.opaque_fragment;
@@ -84,7 +84,7 @@ const AGE = {
 };
 function aged(m, kind) {
   const w = m.clone(); w.customProgramCacheKey = () => 'aged' + kind; w.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position;');
+    useNoise(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ; ${NOISE} float aR, aM;`).replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 q=vQ, c=diffuseColor.rgb; float a=f3(q*1.7+2.), b=f3(q*8.5+5.), d=n3(q*46.), st=n3(vec3(q.x*15.,q.y*1.25,q.z*15.)), low=1.-smoothstep(0.,.55,q.y), rust=0., rim=0., grime=0., R=1., M=1.; ${AGE[kind]}
       c=mix(c,c*vec3(.34,.29,.245),clamp(grime,0.,1.)*.72); c=mix(c,c*.35,clamp(rim,0.,1.)); c=mix(c,mix(vec3(.085,.03,.014),vec3(.3,.115,.036),d*.7+b*.35),rust*.93); diffuseColor.rgb=c; aR=mix(R,1.6,rust)+clamp(grime,0.,1.)*.25; if(R<.9) aR=R; aM=M; }`)

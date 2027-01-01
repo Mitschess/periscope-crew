@@ -10,7 +10,7 @@ import { FX } from './fx.js';
 import { Sound } from './audio.js';
 import { Callouts } from './callouts.js';
 import { Voice } from './voice.js';
-import { sculpt } from './sculpt.js';
+import { sculpt, lightShadows } from './sculpt.js';
 import { ContactShadow } from './ao.js';
 import { CREW, PEOPLE, buildSub, buildShip, buildTorpedo, buildMissile, buildCharge, buildCrate, buildRaft, buildPointer, buildCrew, animateCrew, buildDecoy, buildEnemyTorpedo, readyShips } from './models.js';
 import { CREW_INFO } from '/shared/crew.js';
@@ -24,7 +24,7 @@ const $ = (id) => document.getElementById(id), EYE = 1.6, store = { get: (k) => 
 
 // ---------- drawing setup ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; lightShadows(renderer); renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const world = new THREE.Scene(), inside = new THREE.Scene(), wcam = new THREE.PerspectiveCamera(70, 1, 0.15, 5200), icam = new THREE.PerspectiveCamera(70, 1, 0.04, 60);
 inside.add(icam); wcam.rotation.order = icam.rotation.order = 'YXZ';
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) }));
@@ -34,7 +34,12 @@ await Promise.all(['64px "Saira Stencil One"', '600 40px "Barlow Condensed"', '7
 const env = new Environment(world, renderer), room = new Interior(inside, renderer), fx = new FX(world), ifx = new FX(inside), sound = new Sound(), talk = new Callouts(sound), sub = buildSub(); sub.group.rotation.order = 'YXZ'; world.add(sub.group);
 const deck = new THREE.Group(); deck.position.y = FLOOR_Y; sub.group.add(deck); // crew walking outside
 const flare = new THREE.PointLight('#ffb060', 0, 260, 1.3); world.add(flare);
-let quality = 1, settled = 0; function resize() { const W = innerWidth, H = innerHeight, r = Math.min(devicePixelRatio, 1.5) * quality; renderer.setPixelRatio(r); renderer.setSize(W, H); composer.setPixelRatio(r); composer.setSize(W, H); wcam.aspect = icam.aspect = W / H; icam.updateProjectionMatrix(); const s = $('scope'); s.width = W; s.height = H; } addEventListener('resize', resize); resize();
+{ const size = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => size(w / 2, h / 2); }   // the glow is a blur: half the dots look the same
+/** What the player chose: most dots on the screen, smoothing of edges, soft corners, and how often lamps redraw their shadow. */
+const LOOKS = { light: { dots: 1.1e6, smooth: 2, corners: false, lamps: 6 }, normal: { dots: 2.1e6, smooth: 4, corners: true, lamps: 3 }, high: { dots: 5e6, smooth: 4, corners: true, lamps: 1 } };
+let lookName = LOOKS[store.get('pc-look')] ? store.get('pc-look') : 'normal', limit = [30, 60, 0].includes(Number(store.get('pc-fps') ?? 60)) ? Number(store.get('pc-fps') ?? 60) : 60, nextAt = 0;
+function setLook(k) { lookName = k; store.set('pc-look', k); quality = 1; settled = performance.now(); for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== LOOKS[k].smooth) { t.samples = LOOKS[k].smooth; t.dispose(); } room.lampRest = LOOKS[k].lamps; resize(); }
+let quality = 1, settled = 0; function resize() { const W = innerWidth, H = innerHeight, r = Math.min(devicePixelRatio, 1.5, Math.sqrt(LOOKS[lookName].dots / (W * H))) * quality; renderer.setPixelRatio(r); renderer.setSize(W, H); composer.setPixelRatio(r); composer.setSize(W, H); wcam.aspect = icam.aspect = W / H; icam.updateProjectionMatrix(); const s = $('scope'); s.width = W; s.height = H; } addEventListener('resize', resize); setLook(lookName);
 
 // what you hold in first person
 const hands = new THREE.Group(); icam.add(hands); const hand = {};
@@ -170,7 +175,9 @@ async function voicePage() {
   const mode = el('div', { className: 'pick' }, ...[['hold', 'Hold V to talk'], ['open', 'Always on']].map(([k, t]) => el('button', { type: 'button', textContent: t, ariaPressed: String(voice.opt.mode === k), onclick: () => { voice.setMode(k); redo(); } })));
   const mics = await voice.list(), mic = voice.mic ? el('label', {}, 'Microphone', el('select', { onchange: (e) => voice.pick(e.target.value).then(redo) }, el('option', { value: '', textContent: 'Windows default' }), ...mics.map((l) => el('option', { value: l, textContent: l, selected: l === voice.opt.mic })))) : el('button', { type: 'button', className: 'plain', textContent: 'Turn on the microphone', onclick: () => voice.start().then(redo) });
   const slide = (name, v, set) => { const o = el('output', { textContent: v + '%' }); return el('label', {}, name, el('input', { type: 'range', min: 0, max: 200, step: 10, value: v, oninput: (e) => { o.textContent = e.target.value + '%'; set(+e.target.value); } }), o); };
-  box.replaceChildren(el('div', {}, el('h3', { textContent: 'Voice' }), mode, mic), el('div', {}, slide('All voices', voice.opt.vol, (v) => { voice.opt.vol = v; voice.save(); }), ...[...voice.friends.values()].map((f) => slide(f.name, voice.volume(f), (v) => voice.volume(f, v)))));
+  const pick = (list, now, set) => el('div', { className: 'pick' }, ...list.map(([k, t]) => el('button', { type: 'button', textContent: t, ariaPressed: String(now === k), onclick: () => { set(k); redo(); } })));
+  const picture = el('div', {}, el('h3', { textContent: 'Picture' }), pick([['light', 'Light'], ['normal', 'Normal'], ['high', 'High']], lookName, setLook), pick([[30, '30 fps'], [60, '60 fps'], [0, 'No limit']], limit, (v) => { limit = v; store.set('pc-fps', v); nextAt = 0; }));
+  box.replaceChildren(picture, el('div', {}, el('h3', { textContent: 'Voice' }), mode, mic), el('div', {}, slide('All voices', voice.opt.vol, (v) => { voice.opt.vol = v; voice.save(); }), ...[...voice.friends.values()].map((f) => slide(f.name, voice.volume(f), (v) => voice.volume(f, v)))));
 }
 const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 let crewHtml = '';
@@ -293,8 +300,8 @@ function walk(dt) {
   me.step += me.mv * dt * 2.1; if (me.step > 1 && me.y <= floorY() + 0.02) { me.step = 0; sound.step(wet > 0.03); }
 }
 function frame() {
-  requestAnimationFrame(frame); const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(0.06, raw); last = now;
-  if (!document.hidden && raw < 0.5) { slow = slow * 0.98 + Math.min(raw, 0.06) * 0.02; if (!playing()) settled = now; if (slow > 0.03 && quality > 0.56 && now > settled + 9000) { quality *= 0.85; slow = 0.016; resize(); } }
+  requestAnimationFrame(frame); const now = performance.now(), most = document.hasFocus() ? limit : Math.min(limit || 30, 30); if (most) { if (now < nextAt - 2) return; nextAt = Math.max(nextAt + 1000 / most, now - 4); } const raw = (now - last) / 1000, dt = Math.min(0.06, raw); last = now;
+  if (!document.hidden && raw < 0.5) { slow = slow * 0.98 + Math.min(raw, 0.06) * 0.02; if (!playing()) settled = now; if (slow > Math.max(0.026, 1.5 / (most || 60)) && quality > 0.56 && now > settled + 9000) { quality *= 0.85; slow = 0.016; resize(); } }
   if (!myId || !buf.length) return menuFrame(dt);
   snap = sample(); const s = snap, b = s.sub, t = s.time; walk(dt); me.eye += ((me.seat ? G.SIT_EYE : EYE) - me.eye) * Math.min(1, dt * 8); me.slide = me.slide.map((v) => v * Math.exp(-dt * 8)); if (me.turn) { me.yaw += wrap(me.turn.to - me.yaw) * Math.min(1, dt * 8); me.pitch += (-0.06 - me.pitch) * Math.min(1, dt * 8); if ((me.turn.t -= dt) < 0) me.turn = null; }
   voiceT -= dt; if (voiceT <= 0) { voiceT = 0.1; voice.update(); talkSigns(); }
@@ -351,7 +358,7 @@ function frame() {
   for (const q of s.etorps) { const v = clamp(1.05 - Math.hypot(q.x - b.x, q.z - b.z) / 500, 0, 1); if (v > screw) { screw = v; blade = 26; } }
   sound.update({ speed: b.speed, inside: !me.top && !ext, deep: b.depth > 3, silent: b.silent, leak, fire, z: me.z, screw: screw * (me.top ? 0.2 : 1), blade, dead: b.battery <= 0 });
   const eta = talk.update(s, dt, !me.top && !ext), E2 = $('eta'); E2.hidden = !eta; if (eta) { const n = Math.max(0, eta.t); setText(E2.firstElementChild, `${eta.air ? 'Missile' : 'Torpedo'} to ${eta.name.toLowerCase()}`); setText(E2.lastElementChild, n.toFixed(1)); E2.classList.toggle('hot', n < 5.05); }
-  corners.enabled = !outside && quality > 0.7; composer.render(dt);
+  corners.enabled = !outside && quality > 0.7 && LOOKS[lookName].corners; composer.render(dt);
 }
 /** Our own hand on the ballast valve, and the sound of the air. */
 let stroke = 0;

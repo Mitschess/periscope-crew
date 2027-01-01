@@ -14,7 +14,7 @@ const CHOICES = [
   { id: 'join', at: 60, name: 'Join a crew', line: 'Go aboard a friend’s boat' },
   { id: 'help', at: 120, name: 'How to play', line: 'Jobs, dangers and keys' },
   { id: 'train', at: 180, name: 'Training', line: 'Learn the boat, step by step' },
-  { id: 'settings', at: 300, name: 'Settings', line: 'Sound, voices and microphone' },
+  { id: 'settings', at: 300, name: 'Settings', line: 'Picture, sound and microphone' },
   { id: 'quit', at: 240, name: 'Exit game', line: 'Close the hatch and go home', app: true },
 ];
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
