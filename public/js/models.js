@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Kit, sign, materials, toCreasedNormals } from './kit.js';
 import { revolve, wing } from './ships/parts.js';
+import { buildCrew } from './people.js';
 export { buildSub } from './ships/sub.js';
 export { buildShip, readyShips } from './ships/index.js';
 export { torpedoKit, buildTorpedo, buildEnemyTorpedo, buildDecoy } from './ships/weapons.js';
@@ -21,6 +22,15 @@ export function buildCrate() { // inflatable supply raft
 }
 
 // ---------- crew ----------
+/** A round life raft with a tent roof and two sailors who wave at you. */
+export function buildRaft(seed = 0) {
+  const k = new Kit(0.05), c = '#d2541a'; for (const [y, r] of [[0.16, 1.62], [0.5, 1.56]]) k.add(new THREE.TorusGeometry(r, 0.21, 14, 40).rotateX(PI / 2), 'cloth', c, 0, y, 0); k.cyl('cloth', '#23282a', 1.5, 1.5, 0.1, 0, 0.12, 0, null, 32);
+  k.add(new THREE.SphereGeometry(1.58, 28, 12, PI * 0.875, PI * 1.25, 0, PI / 2), 'cloth', '#e0691f', 0, 0.58, 0, null, [1, 0.92, 1]); k.add(new THREE.SphereGeometry(1.55, 28, 12, PI * 0.875, PI * 1.25, 0, PI / 2).scale(-1, 0.92, 1), 'cloth', '#a8481a', 0, 0.58, 0); for (const a of [PI * 0.875, PI * 2.125]) k.add(new THREE.TorusGeometry(1.57, 0.06, 8, 20, PI / 2).rotateY(PI + a), 'cloth', '#b9431a', 0, 0.58, 0, null, [1, 0.94, 1]);
+  for (let i = 0; i < 10; i++) { const a = i * PI / 5; k.box('cloth', '#e6e3d6', 0.34, 0.1, 0.02, Math.cos(a) * 1.768, 0.5, -Math.sin(a) * 1.768, [0, a + PI / 2, 0]); } k.ball('glow', '#fff3c0', 0.07, 0, 2.1, 0, null, 10); const g = k.build(); g.userData.men = [];
+  for (const [x, z, r] of [[-0.45, 0.8, 0.3], [0.5, 0.72, -0.25]]) { const m = buildCrew('.', (seed + g.userData.men.length * 2 + 1) % 6); m.tag.visible = false; m.group.position.set(x, 0.16, z); m.group.rotation.y = PI + r; g.add(m.group); g.userData.men.push(m); } return g;
+}
+/** A big arrow that hangs over the next thing to learn. */
+export function buildPointer() { const s = new THREE.Shape(); for (const [i, [x, y]] of [[0, 0], [0.16, 0.19], [0.06, 0.19], [0.06, 0.4], [-0.06, 0.4], [-0.06, 0.19], [-0.16, 0.19]].entries()) i ? s.lineTo(x, y) : s.moveTo(x, y); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025), new THREE.MeshBasicMaterial({ color: '#ffb52e', transparent: true, opacity: 0.92, depthTest: false, fog: false, toneMapped: false })); m.renderOrder = 20; m.visible = false; return m; }
 export function nameTag(text, color) {
   // a sewn-on uniform name tape: woven cloth in the sailor's colour, stitched round the edge
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.font = '700 46px "Barlow Condensed"'; g.letterSpacing = '4px'; const label = text.toUpperCase(), w = Math.min(490, g.measureText(label).width + 58), x = 256 - w / 2, q = new THREE.Color(color), dark = q.r * 0.3 + q.g * 0.6 + q.b * 0.1 > 0.3, ink = dark ? '#1a1c1e' : '#f6f3e8';

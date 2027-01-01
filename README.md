@@ -6,6 +6,19 @@
 
 Game kapal selam 3D untuk 1 sampai 6 pemain. Satu kapal, satu kru: ada yang menyetir, ada yang mendengar sonar, ada yang menembak. Posisi yang kosong dikerjakan kru komputer.
 
+## Misi
+
+Pemain baru bisa mulai dari **Training**: 13 langkah singkat, dari menyetir sampai menembak torpedo. Setelah itu ada enam patroli:
+
+1. Tenggelamkan 2 kapal kargo
+2. Selamatkan pelaut di 3 rakit: naik ke permukaan dan berhenti di dekatnya
+3. Konvoi di tengah badai
+4. Cari dan tenggelamkan kapal selam musuh
+5. Potret kapal musuh dari 2 sisi tanpa ketahuan
+6. Konvoi terakhir, dijaga kapal selam
+
+![Rakit penyelamat](pictures/version%207/03-life-raft.jpg)
+
 ## Unduh dan main (Windows)
 
 1. Buka halaman [Releases](../../releases/latest) dan unduh **PeriscopeCrew.exe**.
@@ -20,7 +33,7 @@ Semua pemain harus memakai versi yang sama.
 | Tempat | Tombol |
 | --- | --- |
 | Jalan | W A S D, Shift lari, E pakai atau duduk, Tab bantuan |
-| Kru | O perintah, V bicara, Enter chat |
+| Kru | O perintah, V bicara, Enter chat, B siap tempur (atau tombol merah di ruang kendali) |
 | Helm | A D kemudi, W S hidung turun dan naik, R F mesin, Z senyap |
 | Ballast | 1 permukaan, 2 kedalaman periskop, 3 40 m, 4 80 m, F pompa, Space naik darurat |
 | Periskop | W S naikkan dan turunkan, mouse melihat, roda zoom, klik tandai |

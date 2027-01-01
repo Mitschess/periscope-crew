@@ -88,7 +88,7 @@ export class Training {
     }
   }
   step(dt) {
-    const g = this.g, s = g.sub; if (this.i < 0) { this.i = 0; this.enter(); return; } this.t += dt; s.hull = Math.max(45, s.hull); s.oxygen = Math.max(50, s.oxygen); s.battery = Math.max(50, s.battery); s.cm = Math.max(2, s.cm); g.hazards = g.hazards.filter((h) => h.type !== 'fire');
+    const g = this.g, s = g.sub; if (this.i < 0) { this.i = 0; g.emit('lesson', { i: 0 }); this.enter(); return; } this.t += dt; s.hull = Math.max(45, s.hull); s.oxygen = Math.max(50, s.oxygen); s.battery = Math.max(50, s.battery); s.cm = Math.max(2, s.cm); g.hazards = g.hazards.filter((h) => h.type !== 'fire');
     if (TRAINING[this.i].id === 'end') { if (this.t > 9) { g.train = null; if (g.crew) g.crew.passive = false; for (let i = 0; i < 4; i++) { s.tubes[i] = 1; Object.assign(s.tb[i], { step: 0, k: 0, run: false }); } Object.assign(s, { rack: [4, 4], cm: 6, hull: 100, doors: DOORS.map(() => true) }); g.ships = g.ships.filter((q) => q.sink); g.sunk = g.tons = 0; g.stats = { fired: 0, hits: 0, repairs: 0 }; g.nextPatrol(); } return; }
     if (this.t > 0.8 && this.done()) { this.i++; g.emit('lesson', { i: this.i }); this.enter(); }
   }

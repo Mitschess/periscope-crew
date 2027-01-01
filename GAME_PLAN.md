@@ -139,7 +139,7 @@ Submarine vs submarine, aircraft, upgrades between patrols, saved campaigns.
 
 ## Version 6: a working boat
 
-**The crew works by itself.** Six sailors (Hale, Reyes, Brandt, Okoye, Novak, Mbeki) man every post nobody plays.
+**The crew works by itself.** Six sailors (Marlow, Finn, Rosa, Otis, Greta, Milo) man every post nobody plays.
 A friend who joins picks a sailor and takes over that person. Walk up to a post and press E to take it. Leave, and a sailor comes back.
 Press **O** to give orders: attack, periscope depth, go deep, surface, waypoint, all stop, hold fire.
 
@@ -157,3 +157,15 @@ The ballast valve is turned by hand: to the left the air goes in and she rises, 
 **Periscope:** W/S raises and lowers the mast, and the view is from the head of the mast. Too fast with the mast up bends it. A high mast is easier to see.
 
 Sources: torpedo tubes (Wikipedia, Naval Undersea Museum, US patent 5208422), ship control trainer (DVIDS, PBS NewsHour), countermeasures (The War Zone).
+
+## Version 7: battle stations and missions
+
+**Battle stations.** A red button under a guard in the control room, or the B key. The lights turn red, the three watertight doors shut, the crew runs, and tubes load a third faster. The price is noise. It also sounds by itself when a hunt starts, and ends when the sea is quiet again.
+
+**Six patrols, four kinds of work.** Convoys (1, 3, 6), rescue (2: surface and stop beside three life rafts), submarine hunt (4) and a spy mission (5: two pictures of a ship, from two sides, within 380 m, unseen). Each kind is described in `shared/missions.js` and runs in `server/missions.js`.
+
+**The enemy submarine.** She changes depth, listens, fires torpedoes, turns away from ours and sometimes drops a decoy. Only sonar finds her. A torpedo aimed at her dives to her depth and homes in.
+
+**Training.** Thirteen lessons, each with a text, a spoken order and an arrow over the next thing to use. The computer crew stays passive, nothing can sink the boat, and the first patrol follows.
+
+**Difficulty.** Checked with computer crews alone, twelve runs each: nearly every run of patrols 1, 2, 4 and 5 is finished, about six in ten of patrol 3, and one in three of patrol 6.

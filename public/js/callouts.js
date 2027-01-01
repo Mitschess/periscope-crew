@@ -26,7 +26,7 @@ export class Callouts {
     const A = this.s, b = s.sub, at = (id) => s.ships.find((o) => o.id === id);
     const num = (k) => k + (e.tube + 1);
     switch (e.e) {
-      case 'contact': { const o = at(e.id); if (o) { A.say(['sonar/new', this.bearing('sonar', o.x, o.z, b), this.sierra(o.id), o.type === 'destroyer' ? 'sonar/war' : 'sonar/merch'], 1); A.say(o.type === 'destroyer' ? 'co/track' : 'co/aye', 1); this.heat = Math.max(this.heat, 0.4); } break; }
+      case 'contact': { const o = at(e.id); if (o) { A.say(['sonar/new', this.bearing('sonar', o.x, o.z, b), this.sierra(o.id), o.type === 'hunter' ? 'sonar/sub' : o.type === 'destroyer' ? 'sonar/war' : 'sonar/merch'], 1); A.say(o.type !== 'cargo' && o.type !== 'tanker' ? 'co/track' : 'co/aye', 1); this.heat = Math.max(this.heat, 0.4); } break; }
       case 'mark': { const o = e.by === 'eye' && at(e.id); if (o && this.every('mark' + e.id, 6)) { const r = Math.round(Math.hypot(o.x - b.x, o.z - b.z) / 100); A.say(['xo/mark', o.type === 'destroyer' ? 'xo/war' : 'xo/merch', this.bearing('xo', o.x, o.z, b), `xo/r${Math.min(15, Math.max(2, r))}`], 1); if (r <= 7 && b.tubes.some(Boolean) && this.every('fp', 25)) { A.say('co/firing', 1); A.say('weps/ready', 1); } this.heat = Math.max(this.heat, 0.6); } break; }
       case 'launch': this.heat = 1.3; if (e.tube < 0) { A.shout('co/shootm', { hold: 1.4 }); A.say('weps/maway', 2); A.say('sonar/away', 2, { wait: 9 }); this.burst(9); } else { A.shout(`weps/fired${e.tube + 1}`, { at: 0.5, hold: 1.8 }); A.say('torp/launch', 2); A.say('sonar/run', 2, { wait: 9 }); if (Math.random() < 0.5) A.say('weps/wire', 1, { wait: 9 }); this.burst(6); } break;
       case 'ignite2': A.say('weps/mrun', 2); this.burst(5); break;
@@ -45,7 +45,8 @@ export class Callouts {
       case 'fixed': A.say(e.type === 'leak' ? 'hand/fixed' : e.type === 'fire' ? 'hand/out' : e.sys === 'engine' ? 'eng/back' : 'hand/power', 1); break; case 'loaded': A.say(`torp/loaded${e.tube + 1}`, 1); break;
       case 'order': { const k = e.depth; A.say(k === 0 ? 'co/surf' : k > 30 && b.depth < 15 ? 'co/down' : null, 1); A.say([0, 9, 40, 80].includes(k) ? `pilot/d${k}` : 'pilot/d', 1); if (k > b.depth + 8 && b.depth < 4) { A.klaxon(); A.say('pilot/dive', 1); } this.going = k; break; }
       case 'battle': if (e.on) { this.heat = Math.max(this.heat, 1); if (!e.auto) { A.shout('co/battle', { at: 0.9, hold: 1.5 }); this.burst(7); } A.say('eng/doors', 1, { wait: 9 }); A.say('xo/secure', 1, { wait: 12 }); } else { this.heat = 0.2; A.say('co/stand', 2); } break;
-      case 'blow': A.say('co/blow', 3); A.say('pilot/blow', 3); this.going = 0; A.klaxon(); break; case 'patrol': this.names.clear(); setTimeout(() => A.say(e.again ? 'co/again' : 'co/first', 1), 1500); this.heat = 0.5; break; case 'won': A.cheer(18); A.say('co/home', 3); break;
+      case 'raft': A.say(e.left ? 'co/raft' : 'co/raftall', 2); break; case 'photo': A.say(e.left ? 'co/photo' : 'co/photoall', 2); break; case 'lesson': setTimeout(() => A.say('xo/l' + e.i, 2, { wait: 9 }), e.i ? 900 : 2500); break; case 'edecoy': this.every('edecoy', 9) && A.say('sonar/edecoy', 2); break;
+      case 'blow': A.say('co/blow', 3); A.say('pilot/blow', 3); this.going = 0; A.klaxon(); break; case 'patrol': this.names.clear(); setTimeout(() => A.say(['co/first', { rescue: 'co/mrescue', hunter: 'co/mhunter', photo: 'co/mphoto' }[e.k] ?? (e.again ? 'co/again' : e.n === 6 ? 'co/mlast' : null)].slice(e.again ? 1 : 0).filter(Boolean), 1), 1500); this.heat = 0.5; break; case 'won': A.cheer(18); A.say('co/home', 3); break;
     }
   }
   burst(n) { for (let i = 0; i < n; i++) setTimeout(() => this.s.murmur('fight', 0.85), 250 + i * 480 + Math.random() * 300); }
