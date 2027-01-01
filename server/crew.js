@@ -34,9 +34,9 @@ export class Crew {
     const g = this.g; this.t -= dt; this.cmT -= dt; g.auto = null;
     for (const p of g.players.values()) if (!p.ai && p.station) this.left[p.station] = g.time;
     if (g.phase !== 'play') return;
-    if (this.t <= 0) { this.t = 0.3; this.think(); this.assign(); }
+    if (this.t <= 0) { this.t = 0.3; if (!this.passive) this.think(); this.assign(); }
     for (const p of this.hands) { if (p.down > 0) { p.job = null; continue; } this.act(p, dt); }
-    const chief = g.at('ballast'); if (!g.at('helm') && chief?.ai) { g.auto = { x: this.rudder() }; this.speed(dt); }   // the copilot can steer too
+    const chief = g.at('ballast'); if (!this.passive && !g.at('helm') && chief?.ai) { g.auto = { x: this.rudder() }; this.speed(dt); }   // the copilot can steer too
   }
 
   // ---------- the captain decides ----------
@@ -46,7 +46,7 @@ export class Crew {
   }
   think() {
     const g = this.g, s = g.sub, P = this.plan, was = P.k, flood = s.water.reduce((a, b) => a + b, 0) / 4, leaks = g.hazards.filter((h) => h.type === 'leak').length, th = this.threat();
-    const near = (t) => g.ships.filter((q) => !q.sink && (q.type === 'destroyer') === t).map((q) => ({ q, d: Math.hypot(q.x - s.x, q.z - s.z) })).sort((a, b) => a.d - b.d), dd = near(true)[0], known = [...g.contacts.values()].filter((c) => c.type !== 'destroyer').map((c) => ({ c, d: Math.hypot(c.x - s.x, c.z - s.z) })).sort((a, b) => a.d - b.d);
+    const near = (t) => g.ships.filter((q) => !q.sink && (q.type === 'destroyer') === t).map((q) => ({ q, d: Math.hypot(q.x - s.x, q.z - s.z) })).sort((a, b) => a.d - b.d), dd = near(true)[0], known = [...g.contacts.values()].filter((c) => c.type !== 'destroyer' && !g.ships.some((q) => q.id === c.id && q.prize)).map((c) => ({ c, d: Math.hypot(c.x - s.x, c.z - s.z) })).sort((a, b) => a.d - b.d);
     P.silent = false; P.target = 0;
     const away = (x, z, off = 0) => wrap(bearingTo(x, z, s.x, s.z) + off);
     if (th && this.cmd !== 'surface') {                                            // a torpedo is coming: run across its path, change depth
@@ -57,10 +57,10 @@ export class Crew {
       const run = g.charges.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 110) || (s.depth < 30 && dd && dd.d < 130);
       if (g.hunted > 0) this.quiet = g.time + 25; Object.assign(P, { k: 'deep', depth: 72, thr: run ? 4 : 2, silent: !run, h: dd ? away(dd.q.x, dd.q.z, 0.35 * Math.sign(wrap(s.h - bearingTo(dd.q.x, dd.q.z, s.x, s.z)) || 1)) : s.h });
     } else if (this.cmd === 'stop') Object.assign(P, { k: 'stop', thr: 1, depth: PERISCOPE_DEPTH, h: s.h });
-    else if (this.cmd === 'way' && g.waypoint) { const w = g.waypoint, d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 40) { this.cmd = 'auto'; g.waypoint = null; g.log('We are at the waypoint', 'good'); } Object.assign(P, { k: 'way', h: bearingTo(s.x, s.z, w.x, w.z), thr: d < 120 ? 2 : 4, depth: s.scope > 0.2 ? PERISCOPE_DEPTH : Math.max(PERISCOPE_DEPTH, Math.min(s.want, 40)) }); } else if (known.length) {
+    else if (this.cmd === 'way' && g.waypoint) { const w = g.waypoint, d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 40) { this.cmd = 'auto'; g.waypoint = null; g.log('We are at the waypoint', 'good'); } Object.assign(P, { k: 'way', h: bearingTo(s.x, s.z, w.x, w.z), thr: d < 120 ? 2 : 4, depth: s.scope > 0.2 ? PERISCOPE_DEPTH : Math.max(PERISCOPE_DEPTH, Math.min(s.want, 40)) }); } else if (this.errand(P, dd)) { /* the mission says where to go */ } else if (known.length) {
       const { c, d } = known[0], sol = g.constructor.solve(s.x, s.z, c, 21); Object.assign(P, { k: 'attack', target: c.id, depth: PERISCOPE_DEPTH, thr: d > 520 ? 3 : d > 300 ? 2 : 2, h: d > 300 ? (sol ? sol.h : bearingTo(s.x, s.z, c.x, c.z)) : bearingTo(s.x, s.z, c.x, c.z) + 1.9 });
     } else {                                                                       // steer to cut across the reported course
-      const r = g.anchor || { x: 0, z: 0 }, f = fwd(g.convoy?.h ?? 0); let best = r, lead = 0; for (let i = 0; i < 8; i++) { const x = r.x + f.x * 3.8 * lead, z = r.z + f.z * 3.8 * lead; best = { x, z }; lead = Math.hypot(x - s.x, z - s.z) / 6; } Object.assign(P, { k: 'search', depth: this.cmd === 'attack' ? PERISCOPE_DEPTH : Math.hypot(r.x - s.x, r.z - s.z) > 700 ? 30 : PERISCOPE_DEPTH, thr: 3, h: bearingTo(s.x, s.z, best.x, best.z) });
+      const r = g.anchor || { x: 0, z: 0 }, f = fwd(g.convoy?.h ?? 0); let best = r, lead = 0; for (let i = 0; i < 8; i++) { const v = g.convoy?.v ?? 3.8, x = r.x + f.x * v * lead, z = r.z + f.z * v * lead; best = { x, z }; lead = Math.hypot(x - s.x, z - s.z) / 6; } Object.assign(P, { k: 'search', depth: this.cmd === 'attack' ? PERISCOPE_DEPTH : Math.hypot(r.x - s.x, r.z - s.z) > 700 ? 30 : PERISCOPE_DEPTH, thr: 3, h: bearingTo(s.x, s.z, best.x, best.z) });
     }
     if (this.cmd === 'scope' && !th && P.k !== 'pump') P.depth = PERISCOPE_DEPTH;
     // never under somebody's keel at periscope depth
@@ -71,6 +71,15 @@ export class Crew {
     let top = groundHeight(s.x, s.z); for (const a of [s.h, P.h, s.h + clamp(wrap(P.h - s.h), -0.6, 0.6)]) { const f = fwd(a); for (let d = 20; d < 60 + Math.abs(s.speed) * 14; d += 20) top = Math.max(top, groundHeight(s.x + f.x * d, s.z + f.z * d)); }
     const room = -top - 15; if (P.depth > room) { P.depth = Math.max(PERISCOPE_DEPTH, room); if (room < s.depth - 4) P.thr = Math.min(P.thr, 2); }
     if (P.k !== was) g.emit('plan', { k: P.k });
+  }
+  /** Rescue and spy missions: nothing to shoot at, somewhere to be. */
+  errand(P, dd) {
+    const g = this.g, s = g.sub, near = (q) => Math.hypot(q.x - s.x, q.z - s.z);
+    if (g.rafts.length) {
+      const q = [...g.rafts].sort((a, b) => near(a) - near(b))[0], d = near(q), clear = !dd || dd.d > 430; Object.assign(P, { k: 'rescue', h: bearingTo(s.x, s.z, q.x, q.z), depth: d < 190 && clear ? 0 : PERISCOPE_DEPTH, thr: d < 40 ? 1 : d < 120 ? 2 : 3 }); return true;
+    }
+    const ship = g.ships.find((q) => q.prize && !q.sink); if (!ship || g.killed >= g.goal) return false;
+    const d = near(ship), b = bearingTo(s.x, s.z, ship.x, ship.z); Object.assign(P, { k: 'photo', h: d > 350 ? b : d < 200 ? b + 2.2 : b + 1.45, depth: d > 620 ? 40 : PERISCOPE_DEPTH, thr: d > 620 ? 3 : 2, silent: d < 620 }); return true;
   }
   /** The nearest heading that stays in deep water and inside the patrol area. */
   clearCourse(h, depth) {

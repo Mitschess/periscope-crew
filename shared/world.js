@@ -20,7 +20,7 @@ export const PERISCOPE_LIMIT = 14;
 export const FIRE_LIMIT = 30;
 export const CRUSH_DEPTH = 100;
 export const MAX_DEPTH = 130;
-export const PATROLS = 5;
+export const PATROLS = 6;
 
 export const ISLANDS = [
   { x: 520, z: -380, r: 120, h: 30 },
@@ -84,6 +84,7 @@ export const SHIP_TYPES = {
   cargo: { name: 'Container ship', hp: 100, len: 128, beam: 18, speed: 4.2, tons: 32000, noise: 420 },
   tanker: { name: 'Tanker', hp: 170, len: 140, beam: 21, speed: 3.8, tons: 60000, noise: 480 },
   destroyer: { name: 'Destroyer', hp: 130, len: 108, beam: 13, speed: 12.5, tons: 9000, noise: 560 },
+  hunter: { name: 'Enemy submarine', hp: 100, len: 74, beam: 8, speed: 3.6, tons: 7500, noise: 250 },
 };
 
 // ---------- submarine interior (local metres, floor at y = 0, bow toward -Z) ----------

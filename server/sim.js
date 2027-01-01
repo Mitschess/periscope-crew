@@ -4,6 +4,8 @@ import {
   STATIONS, SEATS, TUBES, SPOTS, LEAK_SLOTS, FIRE_SLOTS, SYSTEMS, LADDER, BRIDGE_Y, HULL, onHull, MAST, SAIL_TOP, RACK, LOAD_STEPS,
 } from '../shared/world.js';
 import { Crew, ORDERS } from './crew.js';
+import { MISSIONS } from '../shared/missions.js';
+import * as Mission from './missions.js';
 
 const TELEGRAPH = [-2.5, 0, 2.5, 5, 8, 11];  // astern, stop, slow, half, full, flank (m/s, surfaced)
 export const TORP_SPEED = 21;
@@ -16,7 +18,8 @@ const G = 9.8;
 const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 export class Game {
-  constructor({ rng = Math.random, calm = false, crew = false } = {}) {
+  constructor({ rng = Math.random, calm = false, crew = false, train = false } = {}) {
+    this.school = train;         // starts with the training trip
     this.rng = rng;
     this.calm = calm;            // tests: hits only cost hull
     this.crew = crew ? new Crew(this) : null;   // sailors worked by the computer
@@ -40,7 +43,7 @@ export class Game {
     this.sunk = 0;
     this.stats = { fired: 0, hits: 0, repairs: 0 };
     this.ships = []; this.torps = []; this.charges = []; this.shells = []; this.missiles = []; this.etorps = []; this.decoys = [];
-    this.hazards = []; this.contacts = new Map(); this.crates = [];
+    this.hazards = []; this.contacts = new Map(); this.crates = []; this.rafts = []; this.shots = [];
     this.waypoint = null;
     this.sub = {
       x: 0, z: 0, y: SUB_REST, depth: 0, h: 0, speed: 0, vy: 0, turn: 0, pitch: 0, roll: 0,
@@ -53,10 +56,12 @@ export class Game {
       water: [0, 0, 0, 0], doors: [true, true, true], ping: 0, scopeUp: false,
     };
     this.auto = null; this.crew?.reset();
-    this.hunted = 0; this.doorT = [0, 0, 0]; this.calmT = 0; this.battleT = 0;
+    this.hunted = 0; this.doorT = [0, 0, 0]; this.peaceT = 0; this.battleT = 0;
     this.drop = 0;
     for (const p of [...this.players.values()]) if (p.ai) this.players.delete(p.id); else this.spawnPlayer(p);
     this.crew?.fill();
+    this.train = null; if (this.crew) this.crew.passive = false;
+    if (this.school) { this.school = false; this.train = new Mission.Training(this); if (this.crew) this.crew.passive = true; this.convoy = { h: 0, v: 0 }; this.anchor = { x: 0, z: 0 }; this.report = null; this.killed = 0; this.goal = 1; return; }
     this.nextPatrol();
   }
 
@@ -97,7 +102,7 @@ export class Game {
    */
   battle(on, p) {
     const s = this.sub; if (s.battle === on) return;
-    s.battle = on; s.battleAuto = on && !p; this.calmT = 0;
+    s.battle = on; s.battleAuto = on && !p; this.peaceT = 0;
     if (on) for (let i = 0; i < 3; i++) this.doorT[i] = Math.min(this.doorT[i], 0.6 + i * 0.35);
     this.emit('battle', { on, auto: !p }); this.log(on ? `${p ? p.name + ': b' : 'B'}attle stations!` : `${p ? p.name + ': s' : 'S'}ecure from battle stations`, on ? 'bad' : 'good');
   }
@@ -107,8 +112,8 @@ export class Game {
       if (!s.doors[i] || [...this.players.values()].some((p) => !p.top && Math.abs(p.z - DOORS[i]) < 1.2 && Math.abs(p.x) < 1)) { this.doorT[i] = Math.max(this.doorT[i], 1.2); continue; }
       if ((this.doorT[i] -= dt) <= 0) { s.doors[i] = false; this.doorT[i] = 1.2; this.emit('door', { i, open: false }); }
     }
-    this.calmT = this.hunted > 0 || this.etorps.length || this.charges.length ? 0 : this.calmT + dt;
-    if (s.battleAuto && this.calmT > 12) this.battle(false);
+    this.peaceT = this.hunted > 0 || this.etorps.length || this.charges.length ? 0 : this.peaceT + dt;
+    if (s.battleAuto && this.peaceT > 12) this.battle(false);
   }
 
   near(p, s, r = 1.9) { return Math.hypot(p.x - s.x, p.z - s.z) <= r; }
@@ -241,7 +246,7 @@ export class Game {
     const old = this.contacts.get(ship.id);
     const f = fwd(ship.h);
     const c = {
-      id: ship.id, type: src === 'sonar' && !(old && old.seen) ? null : ship.type, seen: (old && old.seen) || src !== 'sonar',
+      id: ship.id, type: src === 'sonar' && !(old && old.seen) && ship.type !== 'hunter' ? null : ship.type, seen: (old && old.seen) || src !== 'sonar',
       x: ship.x + this.rand(-jitter, jitter), z: ship.z + this.rand(-jitter, jitter),
       vx: f.x * ship.speed, vz: f.z * ship.speed, q, src,
     };
@@ -262,6 +267,7 @@ export class Game {
       if (sh.sink > 0 || d > 1300) continue;
       n++; this.track(sh, 'ping', 0.85, 6);
       if (sh.type === 'destroyer' && d < 1100) { sh.alert = Math.min(1.5, sh.alert + 0.75); sh.lx = s.x + this.rand(-60, 60); sh.lz = s.z + this.rand(-60, 60); }
+      if (sh.type === 'hunter') sh.alert = Math.min(1.3, sh.alert + 0.5);
     }
     this.log(n ? `Ping: ${n} contact${n > 1 ? 's' : ''}` : 'Ping: nothing out there');
   }
@@ -271,7 +277,7 @@ export class Game {
     if (p.station === 'periscope' && !s.scopeUp) return this.emit('deny', { id: p.id, text: this.broken('periscope') ? 'The periscope is broken: repair it' : 'Raise the periscope first' });
     let best = null, bd = 1e9;
     for (const sh of this.ships) {
-      if (sh.sink > 0) continue;
+      if (sh.sink > 0 || sh.type === 'hunter') continue;
       const d = Math.hypot(sh.x - s.x, sh.z - s.z);
       if (d > this.weather.sight) continue;
       const off = Math.abs(wrap(bearingTo(s.x, s.z, sh.x, sh.z) - bearing));
@@ -281,7 +287,7 @@ export class Game {
     if (!best) return this.emit('deny', { id: p.id, text: 'No ship under the crosshair' });
     this.contacts.delete(best.id);
     this.track(best, 'visual', 1);
-    this.emit('mark', { id: best.id, by: 'eye' });
+    this.emit('mark', { id: best.id, by: 'eye' }); Mission.photo(this, best, bd, p);
     this.log(`Marked: ${SHIP_TYPES[best.type].name}, ${Math.round(bd / 10) * 10} m`, 'good');
   }
 
@@ -336,7 +342,7 @@ export class Game {
     }
     s.tubes[tube] = 0; Object.assign(T, { step: 1, k: 0, run: false, open: false });
     this.stats.fired++;
-    this.torps.push({ id: this.nextId++, x: ox, z: oz, y: Math.min(-2.6, s.y + (TUBES[tube].y > 1.2 ? 0.5 : -0.5)), h: s.h, want: h, run: 0 });
+    this.torps.push({ id: this.nextId++, x: ox, z: oz, y: Math.min(-2.6, s.y + (TUBES[tube].y > 1.2 ? 0.5 : -0.5)), h: s.h, want: h, run: 0, deep: this.ships.some((q) => q.id === targetId && q.type === 'hunter') ? targetId : 0 });
     this.emit('launch', { tube, target: targetId });
     this.log(`Tube ${tube + 1} fired`, 'good');
     for (const sh of this.ships) {
@@ -351,6 +357,7 @@ export class Game {
     if (s.missiles <= 0) return deny('No missiles left: pick up supplies');
     if (s.depth > FIRE_LIMIT) return deny(`Too deep to launch: come up to ${FIRE_LIMIT} m`);
     if (!c || !sh) return deny('A missile needs a target on the chart');
+    if (sh.type === 'hunter') return deny('A missile cannot reach a submarine under water');
     if (Math.hypot(c.x - s.x, c.z - s.z) > MISSILE_RANGE) return deny('Target is out of range');
     if (this.missiles.length) return deny('Wait for the missile in the air');
     s.missiles--; this.stats.fired++;
@@ -373,7 +380,7 @@ export class Game {
         q.dodged = true; if (this.rng() < 0.3) { this.emit('boom', { kind: 'shell', x: q.x, y: q.y, z: q.z }); this.log('Missile shot down', 'warn'); this.emit('shot'); gone = true; } break;
       }
       if (!gone) for (const o of this.ships) {
-        if (o.sink > 0) continue;
+        if (o.sink > 0 || o.type === 'hunter') continue;
         const T = SHIP_TYPES[o.type], g = fwd(o.h), dx = q.x - o.x, dz = q.z - o.z;
         if (q.y < 16 && Math.abs(dx * g.x + dz * g.z) < T.len / 2 && Math.abs(dx * -g.z + dz * g.x) < T.beam / 2 + 1.5) {
           this.stats.hits++; this.emit('boom', { kind: 'missile', x: q.x, y: q.y, z: q.z }); this.log('Missile hit!', 'good'); this.hurtShip(o, 100); gone = true; break;
@@ -396,7 +403,7 @@ export class Game {
     sh.sink = 0.001; sh.list = this.rand(-1, 1); sh.trim = this.pick([-1, 1]) * this.rand(0.5, 1);
     this.contacts.delete(sh.id);
     const T = SHIP_TYPES[sh.type];
-    this.tons += T.tons; this.sunk++; this.killed++;
+    this.tons += T.tons; this.sunk++; { const k = MISSIONS[this.patrol]?.k; if (k === 'hunter' ? sh.type === 'hunter' : k === 'convoy' || !k) this.killed++; }
     this.emit('sunk', { type: sh.type, x: Math.round(sh.x), z: Math.round(sh.z), tons: T.tons });
     this.log(`${T.name} sunk! +${T.tons.toLocaleString('en-US')} tons`, 'good');
     if (this.rng() < 0.7) this.addCrate(sh.x + this.rand(-25, 25), sh.z + this.rand(-25, 25));
@@ -448,7 +455,7 @@ export class Game {
 
   // ---------- patrols ----------
   /** How sharp the enemy is: patrol 1 is for learning, full strength from patrol 4. */
-  get skill() { return Math.min(1, 0.4 + this.patrol * 0.15); }
+  get skill() { return Math.min(0.7, 0.5 + this.patrol * 0.05); }
   get weather() { return WEATHER[(Math.max(1, this.patrol) - 1) % WEATHER.length]; }
 
   nextPatrol() {
@@ -457,10 +464,11 @@ export class Game {
     this.calmT = this.patrol === 1 ? 6 : 14;
     this.ships = this.ships.filter((s) => s.sink > 0);
     this.contacts.clear();
-    const crew = Math.max(1, this.humans.length), n = this.patrol;
-    this.goal = Math.min(2 + Math.floor(n / 2), 4);
-    this.spawnConvoy(this.goal + 1, clamp(Math.floor((n + (crew > 2 ? 1 : 0)) / 2) + (n > 1 ? 1 : 0), 1, 4));
-    this.emit('patrol', { n, goal: this.goal, weather: this.weather.name });
+    const crew = Math.max(1, this.humans.length), n = this.patrol, M = MISSIONS[n];
+    this.goal = M.goal; this.rafts = []; this.shots = [];
+    if (M.k !== 'convoy') Mission.begin(this); else this.spawnConvoy(this.goal + 1, clamp((n > 2 ? 1 : 0) + (crew > 2 ? 1 : 0) + (n === PATROLS ? 1 : 0), 1, 3));
+    if (n === PATROLS) Mission.hunter(this, { x: this.anchor.x + fwd(this.convoy.h).x * 120, z: this.anchor.z + fwd(this.convoy.h).z * 120 });
+    this.emit('patrol', { n, k: M.k, goal: this.goal, weather: this.weather.name });
     for (let i = 0; i < 2; i++) {
       const a = this.rng() * 6.28, d = this.rand(220, 480);
       this.addCrate(this.sub.x + Math.sin(a) * d, this.sub.z + Math.cos(a) * d);
@@ -487,7 +495,7 @@ export class Game {
       if (ok) break;
     }
     const f = fwd(course), rx = -f.z, rz = f.x;
-    this.convoy = { h: course };
+    this.convoy = { h: course, v: 3.8 };
     this.report = { x: Math.round(sx + this.rand(-90, 90)), z: Math.round(sz + this.rand(-90, 90)), h: course };   // what headquarters radios in
     const add = (type, ahead, side) => {
       const T = SHIP_TYPES[type];
@@ -794,16 +802,17 @@ export class Game {
   stepShips(dt) {
     const s = this.sub, play = this.phase === 'play';
     this.hunted = 0;
-    if (this.convoy) { const f = fwd(this.convoy.h); this.anchor.x += f.x * 3.8 * dt; this.anchor.z += f.z * 3.8 * dt; }
+    if (this.convoy) { const f = fwd(this.convoy.h); this.anchor.x += f.x * this.convoy.v * dt; this.anchor.z += f.z * this.convoy.v * dt; }
     for (let i = this.ships.length - 1; i >= 0; i--) {
       const sh = this.ships[i], T = SHIP_TYPES[sh.type];
       if (sh.sink > 0) { sh.sink += dt / 30; sh.speed *= 1 - dt * 0.35; const f = fwd(sh.h); sh.x += f.x * sh.speed * dt; sh.z += f.z * sh.speed * dt; if (sh.sink > 1) this.ships.splice(i, 1); continue; }
       const d = Math.hypot(sh.x - s.x, sh.z - s.z);
+      if (sh.type === 'hunter') { Mission.stepHunter(this, sh, d, dt); if (play && Math.abs(s.y - sh.y) < 8 && d < 30 && !(sh.bumpT > this.time)) { sh.bumpT = this.time + 8; this.damageSub(18, 'Collided with a submarine'); this.hurtShip(sh, 40); this.log('Collision!', 'bad'); } continue; }
       let want = sh.h, speed = T.speed, turn = 0.05;
       if (sh.type !== 'destroyer') {
         sh.panic = Math.max(0, sh.panic - dt); sh.zig += dt;
-        want = this.convoy.h + (sh.panic ? Math.sin(sh.zig * 0.22) * 0.6 : 0);
-        speed = T.speed * (sh.panic ? 1.3 : 1);
+        want = sh.v === 0 ? sh.h : this.convoy.h + (sh.panic ? Math.sin(sh.zig * 0.22) * 0.6 : 0);
+        speed = (sh.v ?? T.speed) * (sh.panic ? 1.3 : 1);
       } else {
         turn = 0.24;
         if (play) this.detect(sh, d, dt);
@@ -832,7 +841,8 @@ export class Game {
             if (dl < 42 && sh.dropT <= 0 && s.depth >= 3) { sh.dropT = 13; sh.left = this.patrol < 3 ? 3 : 5; sh.nextDrop = 0; sh.guess = Math.max(12, s.depth + this.rand(-16, 16)); }
           }
         } else {
-          const f = fwd(this.convoy.h), px = this.anchor.x + f.x * sh.ahead - f.z * sh.side, pz = this.anchor.z + f.z * sh.ahead + f.x * sh.side;
+          if (sh.ring) { sh.ring.a += dt * 5 / sh.ring.r; sh.ring.r = sh.ring.r0 + Math.sin(sh.ring.a * 2.3) * sh.ring.swing; }
+          const f = fwd(this.convoy.h), px = sh.ring ? this.anchor.x + Math.sin(sh.ring.a) * sh.ring.r : this.anchor.x + f.x * sh.ahead - f.z * sh.side, pz = sh.ring ? this.anchor.z - Math.cos(sh.ring.a) * sh.ring.r : this.anchor.z + f.z * sh.ahead + f.x * sh.side;
           const dp = Math.hypot(px - sh.x, pz - sh.z);
           want = dp > 25 ? bearingTo(sh.x, sh.z, px, pz) : this.convoy.h;
           speed = clamp(3.8 + dp * 0.06, 3.2, 10);
@@ -895,15 +905,17 @@ export class Game {
       const q = this.torps[i];
       q.run += TORP_SPEED * dt;
       if (q.run > 20) q.h = turnToward(q.h, q.want, dt * 0.75);
-      q.y += clamp(-2.6 - q.y, -dt * 5, dt * 5);
+      const prey = q.deep && this.ships.find((o) => o.id === q.deep && !o.sink);      // against a submarine it dives and homes, unless she drops a decoy
+      if (prey) { const e = Math.hypot(prey.x - q.x, prey.z - q.z); if (e < 150 && !q.near) { q.near = true; if (this.rng() < 0.3) { q.fooled = true; this.emit('edecoy', { x: prey.x, y: prey.y, z: prey.z }); this.log('She dropped a decoy', 'warn'); } } if (e < 240 && !q.fooled && q.run > 20) q.want = bearingTo(q.x, q.z, prey.x, prey.z); }
+      q.y += clamp((prey ? prey.y : -2.6) - q.y, -dt * 6, dt * 6);
       const f = fwd(q.h); q.x += f.x * TORP_SPEED * dt; q.z += f.z * TORP_SPEED * dt;
       let boom = false;
       if (q.run > 55) for (const sh of this.ships) {
-        if (sh.sink > 0) continue;
+        if (sh.sink > 0 || (sh.type === 'hunter' && (q.fooled || Math.abs(q.y - sh.y) > 7))) continue;
         const T = SHIP_TYPES[sh.type], g = fwd(sh.h), dx = q.x - sh.x, dz = q.z - sh.z;
         if (Math.abs(dx * g.x + dz * g.z) < T.len / 2 + 1 && Math.abs(dx * -g.z + dz * g.x) < T.beam / 2 + 1.2) {
           boom = true; this.stats.hits++;
-          this.emit('boom', { kind: 'torpedo', x: q.x, y: 0, z: q.z });
+          this.emit('boom', { kind: 'torpedo', x: q.x, y: sh.type === 'hunter' ? q.y : 0, z: q.z });
           this.log('Torpedo hit!', 'good'); this.hurtShip(sh, 100); break;
         }
       }
@@ -951,7 +963,7 @@ export class Game {
   // ---------- enemy torpedoes and our countermeasures ----------
   launchEnemyTorp(sh) {
     const h = bearingTo(sh.x, sh.z, sh.lx, sh.lz), f = fwd(h);
-    this.etorps.push({ id: this.nextId++, x: sh.x + f.x * 12, z: sh.z + f.z * 12, y: -2, h, life: ETORP_LIFE, run: 0, tx: sh.lx, tz: sh.lz, blind: 0, fooled: new Set() });
+    this.etorps.push({ id: this.nextId++, x: sh.x + f.x * 12, z: sh.z + f.z * 12, y: sh.y ?? -2, h, life: ETORP_LIFE, run: 0, tx: sh.lx, tz: sh.lz, blind: 0, fooled: new Set() });
     this.emit('etorp', { x: sh.x, z: sh.z }); this.log('Torpedo in the water!', 'bad');
   }
   launchDecoy(p) {
@@ -982,20 +994,22 @@ export class Game {
   }
 
   stepPatrol(dt) {
-    const merchants = this.ships.filter((q) => q.type !== 'destroyer' && !q.sink);
+    if (this.train) return this.train.step(dt);
+    const convoy = MISSIONS[this.patrol].k === 'convoy'; if (!convoy) Mission.step(this, dt);
+    const merchants = !convoy ? [] : this.ships.filter((q) => (q.type === 'cargo' || q.type === 'tanker') && !q.sink);
     for (const q of merchants) if (Math.hypot(q.x - this.sub.x, q.z - this.sub.z) > 1900 || Math.hypot(q.x, q.z) > WORLD_R + 700) { q.gone = true; }
     if (merchants.some((q) => q.gone)) this.ships = this.ships.filter((q) => !q.gone);
     const left = merchants.filter((q) => !q.gone).length;
-    if (this.killed < this.goal && left < this.goal - this.killed) {
+    if (convoy && this.killed < this.goal && left < this.goal - this.killed) {
       // not enough targets left: send another convoy, keep the score
       this.log('The convoy got away. Another one is reported', 'warn');
-      this.ships = this.ships.filter((q) => q.sink > 0 || q.mode === 'hunt');
+      this.ships = this.ships.filter((q) => q.sink > 0 || q.mode === 'hunt' || q.type === 'hunter');
       this.spawnConvoy(this.goal - this.killed + 1, clamp(Math.floor((this.patrol + 1) / 2), 1, 3));
-      this.emit('patrol', { n: this.patrol, goal: this.goal, again: true, weather: this.weather.name });
+      this.emit('patrol', { n: this.patrol, k: 'convoy', goal: this.goal, again: true, weather: this.weather.name });
     }
     if (this.killed >= this.goal) {
       // the patrol ends once the hunters are shaken off
-      if (this.hunted > 0) { if (!this.slipT) { this.slipT = 1; this.log('Targets sunk. Now lose the destroyers!', 'warn'); } return; }
+      if (this.hunted > 0) { if (!this.slipT) { this.slipT = 1; this.log('All done. Now lose the destroyers!', 'warn'); } return; }
       this.calmT -= dt;
       if (this.calmT > 0) return;
       this.slipT = 0;
@@ -1021,13 +1035,14 @@ export class Game {
         id: p.id, name: p.name, color: p.color, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), top: p.top, st: p.station, seat: p.seat, ai: p.ai ? 1 : 0,
         hp: Math.round(p.hp), down: r(Math.max(0, p.down), 10), work: p.work, mv: p.move, boost: p.boost > 0,
       })),
-      ships: this.ships.map((q) => ({ id: q.id, type: q.type, x: r(q.x), z: r(q.z), h: r(q.h, 1000), sp: r(q.speed), hp: Math.max(0, q.hp), sink: r(q.sink, 1000), list: r(q.list), trim: r(q.trim), hunt: q.mode === 'hunt' })),
+      ships: this.ships.map((q) => ({ id: q.id, type: q.type, x: r(q.x), z: r(q.z), y: q.y === undefined ? 0 : r(q.y), h: r(q.h, 1000), sp: r(q.speed), hp: Math.max(0, q.hp), sink: r(q.sink, 1000), list: r(q.list), trim: r(q.trim), hunt: q.mode === 'hunt' })),
       torps: this.torps.map((q) => ({ id: q.id, x: r(q.x), y: r(q.y), z: r(q.z), h: r(q.h, 1000) })),
       etorps: this.etorps.map((q) => ({ id: q.id, x: r(q.x), y: r(q.y), z: r(q.z), h: r(q.h, 1000), on: q.lock === 'sub' ? 1 : 0 })),
       decoys: this.decoys.map((q) => ({ id: q.id, x: r(q.x), y: r(q.y), z: r(q.z), k: q.knuckle ? 1 : 0 })),
       charges: this.charges.map((q) => ({ id: q.id, x: r(q.x), y: r(q.y), z: r(q.z) })),
       shells: this.shells.map((q) => ({ id: q.id, x: r(q.x), y: r(q.y), z: r(q.z) })),
       missiles: this.missiles.map((q) => ({ id: q.id, x: r(q.x), y: r(q.y), z: r(q.z), h: r(q.h, 1000), p: r(q.p, 1000) })),
+      rafts: this.rafts.map((q) => ({ id: q.id, x: r(q.x), z: r(q.z), k: r(q.k), fast: q.fast ? 1 : 0 })), train: this.train && this.train.i >= 0 ? { i: this.train.i, h: r(this.train.h, 1000) } : null,
       crates: this.crates.map((c) => ({ id: c.id, x: r(c.x), z: r(c.z) })),
       hazards: this.hazards.map((h) => ({ id: h.id, type: h.type, x: h.x, y: h.y, z: h.z, room: h.room, sys: h.sys, name: h.name, fix: r(h.fix), size: r(h.size || 1) })),
       contacts: [...this.contacts.values()].map((c) => ({ id: c.id, type: c.type, x: r(c.x, 1), z: r(c.z, 1), vx: r(c.vx), vz: r(c.vz), q: r(c.q), src: c.src })),
