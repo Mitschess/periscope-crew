@@ -1,0 +1,20 @@
+/* The studio card before the menu. Only transform and opacity move, so it stays smooth while the game loads. */
+#intro{--s:round(down,min(4.4vh,3vw),1px);position:fixed;inset:0;z-index:90;background:#000;overflow:hidden;cursor:none;display:grid;place-items:center;align-content:center;transition:opacity .6s;font-family:Bahnschrift,"DIN Alternate","Barlow Condensed",sans-serif}
+#intro.gone{opacity:0}
+.in-light{position:absolute;left:50%;top:50%;width:min(1500px,120vw);height:62vh;margin:-31vh 0 0 calc(min(1500px,120vw)/-2);background:radial-gradient(closest-side,#8094bf,transparent);opacity:0;animation:in-gong 1.9s var(--glow) ease-out forwards}
+.in-piece{position:relative;display:grid;grid-template-columns:repeat(9,var(--s));grid-auto-rows:var(--s);animation:in-back 4.2s cubic-bezier(.2,.7,.3,1) both}
+.in-piece .on{position:relative;background:#fff;animation:in-block .5s var(--d) cubic-bezier(.2,.8,.3,1) both}
+.in-piece .on::after{content:"";position:absolute;inset:0;background:#f0a82a;animation:in-cool .5s var(--d) ease-in both}
+.in-name{position:relative;margin-top:calc(var(--s)*1.5);font-size:min(7vh,11vw,76px);line-height:1.1;font-weight:700;color:#fff;letter-spacing:.2em;margin-right:-.2em;white-space:nowrap}
+.in-name span{display:inline-block;opacity:0;animation:in-letter 2.6s var(--glow) cubic-bezier(.1,.7,.3,1) forwards}
+.in-small{position:relative;margin-top:10px;font-size:min(2.5vh,24px);color:#fff;letter-spacing:.42em;margin-right:-.42em;opacity:0;animation:in-small 2.4s calc(var(--glow) + .35s) cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes in-gong{0%{opacity:0}8%{opacity:.5}to{opacity:.12}}
+@keyframes in-back{from{transform:scale(1.13)}}
+@keyframes in-block{from{transform:scale(0)}45%{transform:scale(1)}to{transform:scale(1.01)}}
+@keyframes in-cool{0%,45%{opacity:1}to{opacity:0}}
+@keyframes in-letter{from{opacity:0;transform:translateX(calc(var(--n)*-.12em))}18%{opacity:1}to{opacity:1;transform:none}}
+@keyframes in-small{from{opacity:0;transform:scaleX(.8)}20%{opacity:.62}to{opacity:.62;transform:none}}
+@media (prefers-reduced-motion:reduce){.in-piece,.in-piece .on,.in-piece .on::after{animation:none}.in-piece .on::after{opacity:0}.in-name span,.in-small{transform:none!important}}
+.in-wait{position:absolute;left:0;right:0;bottom:7vh;margin:0;text-align:center;font:600 22px "Barlow Condensed",sans-serif;color:#fff;opacity:0;animation:in-wait 2.2s 5s ease-in-out infinite}
+#intro.skip .in-wait{animation-delay:0s}
+@keyframes in-wait{50%{opacity:.6}}

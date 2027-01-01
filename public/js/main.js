@@ -16,6 +16,7 @@ import { CREW, PEOPLE, buildSub, buildShip, buildTorpedo, buildMissile, buildCha
 import { CREW_INFO } from '/shared/crew.js';
 import { Kit } from './kit.js';
 import { paintScreen, paintScope } from './screens.js';
+import { painted, introReady } from './intro.js';
 import { Menu } from './menu.js';
 import * as G from '/shared/world.js';
 import { MISSIONS, TRAINING } from '/shared/missions.js';
@@ -23,6 +24,8 @@ import { HarbourView, buildStore } from './harbour.js';
 import * as HB from '/shared/harbour.js';
 const { clamp, lerp, wrap, STATIONS, TUBES, SPOTS, DOORS, FLOOR_Y, SHIP_TYPES } = G;
 const $ = (id) => document.getElementById(id), EYE = 1.6, store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
+
+await painted;      // the studio card has played: now the heavy work may stop the picture
 
 // ---------- drawing setup ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
@@ -407,11 +410,11 @@ const inApp = new URLSearchParams(location.search).has('app'), quit = () => { le
 menu = new Menu({ warm: warmRooms, isApp: inApp, peek, sound, quit,
   start: ({ name, color, room: room2, host, train }) => new Promise((done) => { aboard = (r) => { aboard = null; done(r); }; far = host || ''; myColor = color; store.set('pc-name', name); sound.start(); connect(name, room2, false, train || undefined); }),
   renderHelp: (box) => { const c = document.querySelector('#help .cols').cloneNode(true); c.querySelector('#voice')?.remove(); box.append(c); },
-  renderSettings: (box) => { const tick = (text, get, set) => { const b = document.createElement('button'), show = () => { b.textContent = `${text}: ${get() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(get())); }; b.type = 'button'; b.onclick = () => { set(!get()); show(); }; show(); return b; }, h = document.createElement('h3'), row = document.createElement('div'); h.textContent = 'Sound'; row.className = 'pick'; row.append(tick('Game sound', () => !sound.muted, (v) => sound.mute(!v)), tick('Crew voices', () => sound.voices, (v) => { sound.voices = v; })); box.append(h, row, $('voice')); voicePage(); },
+  renderSettings: (box) => { const tick = (text, get, set) => { const b = document.createElement('button'), show = () => { b.textContent = `${text}: ${get() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(get())); }; b.type = 'button'; b.onclick = () => { set(!get()); show(); }; show(); return b; }, h = document.createElement('h3'), row = document.createElement('div'); h.textContent = 'Sound and intro'; row.className = 'pick'; row.append(tick('Game sound', () => !sound.muted, (v) => sound.mute(!v)), tick('Crew voices', () => sound.voices, (v) => { sound.voices = v; }), tick('Intro', () => store.get('pc-intro') !== '0', (v) => store.set('pc-intro', v ? '1' : '0'))); box.append(h, row, $('voice')); voicePage(); },
   leaveSettings: () => document.querySelector('#help .cols').append($('voice')),
 });
 await readyShips();   // all ship types are built now, so that none of them stops the picture when it comes into sight
-{ const u = new URLSearchParams(location.search).get('room'), n = decodeURIComponent(location.hash.slice(1)).slice(0, 14); if (/^[a-z]{4}$/i.test(u || '')) menu.prefill({ room: u.toUpperCase(), name: n }); else menu.open(); }
+{ const u = new URLSearchParams(location.search).get('room'), n = decodeURIComponent(location.hash.slice(1)).slice(0, 14); if (/^[a-z]{4}$/i.test(u || '')) menu.prefill({ room: u.toUpperCase(), name: n }); else menu.open(); introReady(); }
 $('help').addEventListener('click', (e) => { if (!e.target.closest('#voice') && e.target.isConnected) toggleHelp(); });
 window.__pc = { menu, composer, iPass, wPass, inside, world, buildCrew, buildHands, sound, voice, talk, crew, me, ui, send, look, press, click, get snap() { return snap; }, get focus() { return focus; }, keys, renderer, env, room, fx, wcam, icam, THREE,  get fps() { return 1 / slow; } };   // for testing from the console
 frame();
