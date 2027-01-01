@@ -32,6 +32,16 @@ export const ISLANDS = [
   { x: 1120, z: -120, r: 110, h: 26 },
 ];
 
+// The home berth, on the side of the first island that looks out to sea. h: the way the moored boat points; the quay is on her right.
+export const PORT = { h: Math.PI * 2 - 0.6311, x: ISLANDS[0].x - 0.8074 * 134, z: ISLANDS[0].z + 0.59 * 134 };
+const PC = Math.cos(PORT.h), PS = Math.sin(PORT.h), ramp = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Dredged water in front of the quay, level ground behind it. */
+function harbourGround(x, z, y) {
+  const a = x - PORT.x, b = z - PORT.z, lx = a * PC + b * PS, lz = Math.abs(-a * PS + b * PC - 8); if (lx < -110 || lx > 85 || lz > 104) return y;
+  if (lx < 11) return lerp(y, Math.min(y, -17), ramp(-110, -80, lx) * (1 - ramp(74, 104, lz)));
+  return lerp(y, 1.9, (1 - ramp(50, 85, lx)) * (1 - ramp(64, 92, lz)));
+}
+
 const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x, z) => {
   const xi = Math.floor(x), zi = Math.floor(z);
@@ -53,7 +63,7 @@ export function groundHeight(x, z) {
     if (e < 1) t = 1.5 + i.h * Math.pow(1 - e, 1.5) * (0.75 + 0.5 * noise(x / 22, z / 22));
     else if (e < 1.3) t = lerp(1.5, -9, (e - 1) / 0.3);
     else t = lerp(-9, -125, clamp((e - 1.3) / 0.75, 0, 1));
-    y = Math.max(y, t);
+    y = Math.max(y, t); if (i === ISLANDS[0]) y = harbourGround(x, z, y);
   }
   return y;
 }

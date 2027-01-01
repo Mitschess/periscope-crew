@@ -45,7 +45,7 @@ export function photo(g, sh, d, p) {
 /** The enemy submarine: patrols, listens, shoots, and dodges what comes back. */
 export function stepHunter(g, sh, d, dt) {
   const s = g.sub, play = g.phase === 'play', T = SHIP_TYPES.hunter; let speed = T.speed, turn = 0.1;
-  const hear = (s.noise ?? 100) * 2.3 * g.skill * (sh.speed > 4.5 ? 0.6 : 1); sh.alert = clamp(sh.alert + (play && d < hear ? 0.16 * (1.2 - d / hear) : -0.02) * dt, 0, 1.3);
+  const hear = (s.noise ?? 100) * 2.3 * g.skill * (sh.speed > 4.5 ? 0.6 : 1) * (g.harbour?.safe ? 0 : 1); sh.alert = clamp(sh.alert + (play && d < hear ? 0.16 * (1.2 - d / hear) : -0.02) * dt, 0, 1.3);
   if (sh.alert > 0.5) { const e = 25 + d * 0.1; if (!(sh.fixT > g.time)) { sh.fixT = g.time + 4; sh.lx = s.x + g.rand(-e, e); sh.lz = s.z + g.rand(-e, e); } }
   const torp = g.torps.find((q) => far(q, sh) < 260); let want;
   if (torp) { const b = bearingTo(torp.x, torp.z, sh.x, sh.z); want = b + (wrap(sh.h - b) >= 0 ? 1.2 : -1.2); speed = 7; turn = 0.16; if (!sh.scared) { sh.scared = true; sh.dep = sh.dep > 38 ? 20 : 55; } } else {

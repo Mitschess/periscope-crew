@@ -100,7 +100,7 @@ wss.on('connection', (ws) => {
       let code = String(m.room ?? '').toUpperCase().slice(0, 4);
       if (!code) {
         if (rooms.size >= MAX_ROOMS) return say({ t: 'error', text: 'The server is full' });
-        code = newCode(); rooms.set(code, { code, game: new Game({ crew: true, train: m.train === true }), clients: new Map(), tick: 0, empty: 0 });
+        code = newCode(); rooms.set(code, { code, game: new Game({ crew: true, train: m.train === true, home: true }), clients: new Map(), tick: 0, empty: 0 });
       }
       const r = rooms.get(code);
       if (!r) return say({ t: 'error', text: `No boat with code ${code}` });

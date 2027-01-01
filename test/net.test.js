@@ -13,7 +13,7 @@ test('two players share one boat', async () => {
   const a = client('Ana'); await until(() => a.hi, 'host joins'); const b = client('Budi', a.hi.room.toLowerCase()); await until(() => b.hi && real(b).length === 2, 'friend joins'); assert.equal(a.hi.room, b.hi.room);
   a.send({ t: 'move', x: -1.38, y: 0, z: -7.1, yaw: 0, pitch: 0, mv: 0 }); b.send({ t: 'move', x: 1.38, y: 0, z: -7.1, yaw: 0, pitch: 0, mv: 0 }); a.send({ t: 'use', s: 'helm' }); b.send({ t: 'use', s: 'ballast' });
   await until(() => b.s.players.find((p) => p.name === 'Ana').st === 'helm' && a.s.players.find((p) => p.name === 'Budi').st === 'ballast', 'each sees the other at a station');
-  a.send({ t: 'act', a: 'up' }); b.send({ t: 'act', a: 'preset', v: 1 }); await until(() => a.s.sub.depth > 1 && b.s.sub.speed > 0.5, 'both controls move the same boat'); assert.ok(Math.abs(a.s.sub.x - b.s.sub.x) < 5);
+  a.send({ t: 'act', a: 'up' }); b.send({ t: 'act', a: 'preset', v: 1 }); await until(() => a.ev.some((e) => e.e === 'order') && b.s.port.k !== 'moored' && b.ev.some((e) => e.e === 'castoff'), 'both controls work the same boat'); assert.ok(Math.abs(a.s.sub.x - b.s.sub.x) < 5);
   a.send({ t: 'chat', text: 'dive dive' }); await until(() => b.ev.some((e) => e.e === 'chat' && e.text === 'dive dive'), 'chat arrives');
   b.ws.close(); await until(() => real(a).length === 1 && a.s.players.length === 6, 'leaving is noticed and a sailor takes the post'); a.ws.close();
 });

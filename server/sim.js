@@ -1,9 +1,11 @@
 import {
   clamp, lerp, wrap, wrap360, fwd, bearingTo, turnToward, WORLD_R, SUB_REST, PERISCOPE_LIMIT, PERISCOPE_DEPTH, FIRE_LIMIT,
   CRUSH_DEPTH, MAX_DEPTH, PATROLS, WEATHER, SHIP_TYPES, ROOMS, DOORS, roomAt, groundHeight, waveHeight,
-  STATIONS, SEATS, TUBES, SPOTS, LEAK_SLOTS, FIRE_SLOTS, SYSTEMS, LADDER, BRIDGE_Y, HULL, onHull, MAST, SAIL_TOP, RACK, LOAD_STEPS,
+  STATIONS, SEATS, TUBES, SPOTS, LEAK_SLOTS, FIRE_SLOTS, SYSTEMS, LADDER, BRIDGE_Y, DECK_Y, HULL, onHull, MAST, SAIL_TOP, RACK, LOAD_STEPS,
 } from '../shared/world.js';
 import { Crew, ORDERS } from './crew.js';
+import { Harbour } from './harbour.js';
+import { HATCH, SIDE, collideDeck } from '../shared/harbour.js';
 import { MISSIONS } from '../shared/missions.js';
 import * as Mission from './missions.js';
 
@@ -18,7 +20,8 @@ const G = 9.8;
 const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 export class Game {
-  constructor({ rng = Math.random, calm = false, crew = false, train = false } = {}) {
+  constructor({ rng = Math.random, calm = false, crew = false, train = false, home = false } = {}) {
+    this.homeport = home;        // starts and ends alongside in the harbour
     this.school = train;         // starts with the training trip
     this.rng = rng;
     this.calm = calm;            // tests: hits only cost hull
@@ -55,6 +58,7 @@ export class Game {
       mbt: 0, pump: false, scope: 0,
       water: [0, 0, 0, 0], doors: [true, true, true], ping: 0, scopeUp: false,
     };
+    this.harbour = this.homeport ? new Harbour(this) : null;
     this.auto = null; this.crew?.reset();
     this.hunted = 0; this.doorT = [0, 0, 0]; this.peaceT = 0; this.battleT = 0;
     this.drop = 0;
@@ -62,7 +66,7 @@ export class Game {
     this.crew?.fill();
     this.train = null; if (this.crew) this.crew.passive = false;
     if (this.school) { this.school = false; this.train = new Mission.Training(this); if (this.crew) this.crew.passive = true; this.convoy = { h: 0, v: 0 }; this.anchor = { x: 0, z: 0 }; this.report = null; this.killed = 0; this.goal = 1; return; }
-    this.nextPatrol();
+    this.harbour?.begin(); this.nextPatrol();
   }
 
   // ---------- crew ----------
@@ -82,14 +86,14 @@ export class Game {
   }
   spawnPlayer(p) {
     Object.assign(p, {
-      x: 0.2 + (p.color % 2) * 0.5, y: 0, z: 0.3 + Math.floor(p.color / 2) * 0.55, yaw: 0, pitch: 0, top: false,
+      x: 0.2 + (p.color % 2) * 0.5, y: 0, z: 0.3 + Math.floor(p.color / 2) * 0.55, yaw: 0, pitch: 0, top: false, deck: false, box: null,
       station: null, seat: null, job: null, stuck: 0, hp: 100, down: 0, work: null, move: 0, boost: 0, input: {},
     });
   }
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
-    this.players.delete(id);
+    this.harbour?.drop(p); this.players.delete(id);
     this.log(`${p.name} left the boat`);
     if (this.crew && !p.ai) this.crew.add(p.color);
   }
@@ -129,6 +133,7 @@ export class Game {
         p.yaw = finite(m.yaw); p.pitch = clamp(finite(m.pitch), -1.55, 1.55);
         p.move = clamp(finite(m.mv), 0, 2);
         if (p.station || p.seat) return;
+        if (p.deck) { const h = this.harbour, [x, z, y] = collideDeck(clamp(finite(m.x), -3, 30), clamp(finite(m.z), -50, 65), p.x, p.z, h?.k === 'moored', h?.hatch ?? 0); p.x = x; p.z = z; p.y = clamp(finite(m.y), y - 0.1, y + 1.2); return; }
         p.x = clamp(finite(m.x), -3, 3); p.z = clamp(finite(m.z), -20, 20); p.y = clamp(finite(m.y), 0, 9);
         return;
       }
@@ -145,7 +150,8 @@ export class Game {
       case 'battle':
         if (this.phase !== 'play' || p.down > 0 || this.battleT > this.time) return;
         this.battleT = this.time + 1.5; return this.battle(!s.battle, p);
-      case 'climb': return this.climb(p);
+      case 'climb': return this.climb(p, m.to);
+      case 'dock': return this.harbour?.act(p, m.a);
       case 'door': {
         const i = m.i | 0;
         if (i < 0 || i > 2 || p.top || Math.abs(p.z - DOORS[i]) > 2.4) return;
@@ -172,7 +178,7 @@ export class Game {
 
   useStation(p, key) {
     const st = Object.hasOwn(STATIONS, key) ? STATIONS[key] : null;
-    if (!st || p.down > 0 || !!st.top !== p.top || !this.near(p, st, 2.6)) return;
+    if (!st || p.down > 0 || !!st.top !== p.top || p.deck || !this.near(p, st, 2.6)) return;
     this.relieve(p, key);
     if (this.at(key)) return this.emit('deny', { id: p.id, text: `${this.at(key).name} is using the ${st.name.toLowerCase()}` });
     const on = this.sitting(key); if (on && on !== p) return this.emit('deny', { id: p.id, text: `${on.name} is sitting there` });
@@ -190,10 +196,19 @@ export class Game {
   relieve(p, key) { const on = this.at(key) || this.sitting(key); if (on?.ai && !p.ai) { this.crew.yield(on); this.crew.left[key] = this.time; } }
   stand(p) { const q = SEATS[p.seat]; p.seat = null; p.x = q.out[0]; p.z = q.out[1]; }
 
-  climb(p) {
-    const s = this.sub;
+  climb(p, to) {
+    const s = this.sub, h = this.harbour;
     if (p.down > 0 || p.station || p.seat) return;
-    if (p.top) {
+    if (p.deck) {
+      if (to === 'hatch' && h?.open && h.hatch > 0.9 && this.near(p, HATCH, 2.6)) { if (h.crane > 0.5 && h.crane < 0.88) return this.emit('deny', { id: p.id, text: 'A torpedo is coming down there' }); h.drop(p); Object.assign(p, { top: false, deck: false, x: 0, y: 0, z: -13.2 }); } else if (to === 'bridge' && this.near(p, SIDE, 2)) { h?.drop(p); Object.assign(p, { deck: false, x: 0, y: BRIDGE_Y, z: -2.9 }); } else return;
+    } else if (p.top && to === 'deck') {
+      if (Math.abs(s.speed) > 4.5 && h?.k !== 'in') return this.emit('deny', { id: p.id, text: 'Too fast to walk on deck: slow down first' });
+      Object.assign(p, { deck: true, x: SIDE.x, y: DECK_Y - 0.36, z: SIDE.z });
+    } else if (!p.top && to === 'hatch') {
+      if (!h?.open || h.hatch < 0.9 || !this.near(p, { x: 0, z: -13.4 }, 1.8)) return;
+      if (h.crane > 0.5 && h.crane < 0.88) return this.emit('deny', { id: p.id, text: 'A torpedo is coming down there' });
+      Object.assign(p, { top: true, deck: true, x: 0, y: DECK_Y, z: -11.9 });
+    } else if (p.top) {
       if (!this.near(p, SPOTS.ladderTop, 3)) return;
       Object.assign(p, { top: false, x: LADDER.x - 0.55, y: 0, z: LADDER.z });
     } else {
@@ -201,7 +216,7 @@ export class Game {
       if (s.depth > 1.2) return this.emit('deny', { id: p.id, text: 'Hatch locked: surface first' });
       Object.assign(p, { top: true, x: 0, y: BRIDGE_Y, z: -2.9 });
     }
-    this.emit('climb', { id: p.id, top: p.top });
+    this.emit('climb', { id: p.id, top: p.top, deck: p.deck });
   }
 
   stationAction(p, m) {
@@ -522,6 +537,7 @@ export class Game {
     this.time += dt;
     this.crew?.step(dt);
     for (const p of this.players.values()) this.stepPlayer(p, dt);
+    if (this.phase === 'play') this.harbour?.step(dt);
     if (this.phase === 'play') {
       this.stepSub(dt);
       this.stepTubes(dt);
@@ -551,8 +567,9 @@ export class Game {
       if (p.down <= 0) { const c = p.color; this.spawnPlayer(p); p.z = 6.3; p.x = -0.5 + (c % 3) * 0.4; this.emit('respawn', { id: p.id, x: p.x, z: p.z }); }
       return;
     }
+    if (p.deck && Math.abs(s.speed) > 5.2 && this.harbour?.k !== 'in') { Object.assign(p, { top: false, deck: false, x: LADDER.x - 0.55, y: 0, z: LADDER.z }); this.emit('climb', { id: p.id, top: false }); this.emit('deny', { id: p.id, text: 'Waves wash over the deck: you went below' }); }
     if (p.top && s.depth > 1.6) {
-      Object.assign(p, { top: false, station: null, x: LADDER.x - 0.55, y: 0, z: LADDER.z });
+      this.harbour?.drop(p); Object.assign(p, { top: false, deck: false, station: null, x: LADDER.x - 0.55, y: 0, z: LADDER.z });
       this.emit('climb', { id: p.id, top: false }); this.emit('deny', { id: p.id, text: 'You slid down the hatch just in time' });
     }
     let harm = 0;
@@ -608,7 +625,7 @@ export class Game {
     const heavy = flood - (s.mbt < 0.2 ? 0.5 : 0.18); if (heavy > 0 && !s.blow) vy -= heavy * 9;   // water inside drags her down
     s.vy += clamp(vy - s.vy, -dt * 0.9, dt * 0.9);
     const f = fwd(s.h);
-    const nx = s.x + f.x * s.speed * dt, nz = s.z + f.z * s.speed * dt;
+    const held = !!this.harbour && this.harbour.k !== 'sea', nx = held ? s.x : s.x + f.x * s.speed * dt, nz = held ? s.z : s.z + f.z * s.speed * dt;
     let depth = s.depth - s.vy * dt;
     if (depth < 0) { depth = 0; s.vy = Math.min(0, s.vy); }
 
@@ -638,7 +655,7 @@ export class Game {
       if (!this.edgeT || this.time - this.edgeT > 15) { this.edgeT = this.time; this.log('Edge of the patrol area: turn back', 'warn'); }
     }
     s.depth = depth;
-    const bob = clamp(1 - depth / 9, 0, 1), amp = this.weather.amp, t = this.time;
+    const bob = clamp(1 - depth / 9, 0, 1), amp = this.weather.amp * (held ? 0.08 : 1), t = this.time;
     const wv = (k, side = 0) => waveHeight(s.x + f.x * k - f.z * side, s.z + f.z * k + f.x * side, t, amp);
     s.y = SUB_REST - depth + wv(0) * 0.55 * bob;
     s.pitch = lerp(s.pitch, clamp(s.vy * 0.055, -0.22, 0.22) + Math.atan2(wv(20) - wv(-30), 50) * 0.6 * bob, Math.min(1, dt * 2));
@@ -879,6 +896,7 @@ export class Game {
   detect(sh, d, dt) {
     const s = this.sub;
     const sight = this.weather.sight / 1150 * this.skill;
+    if (this.harbour?.safe) { sh.sees = false; sh.alert = Math.max(0, sh.alert - dt * 0.12); if (sh.mode === 'hunt' && sh.alert < 0.3) { sh.mode = 'escort'; this.log('The shore guns drove the destroyer off', 'good'); this.emit('slipped'); } return; }
     let gain = 0;
     sh.sees = s.depth < 3 && d < 620 * sight;
     if (sh.sees) gain += 0.3 * (1.2 - d / (620 * sight));
@@ -1013,6 +1031,7 @@ export class Game {
       this.calmT -= dt;
       if (this.calmT > 0) return;
       this.slipT = 0;
+      if (this.harbour) { const h = this.harbour; if (this.patrol >= PATROLS) { if (!h.home) { h.home = true; this.emit('homeward', { last: true }); this.log('The last patrol is done. Sail home', 'good'); if (h.k === 'moored') h.moor(); } return; } if (h.call) return; if (h.k === 'sea' && h.wanted()) { h.call = 260; this.emit('homeward', { last: false }); this.log('Low on stores: call at the harbour', 'warn'); return; } }
       if (this.patrol >= PATROLS) { this.phase = 'won'; for (const p of this.players.values()) p.station = null; this.emit('won'); return; }
       this.sub.hull = Math.min(100, this.sub.hull + 20);
       this.nextPatrol();
@@ -1032,7 +1051,7 @@ export class Game {
         doors: s.doors, ping: r(s.ping), scopeUp: s.scopeUp, scope: r(s.scope, 1000), mbt: r(s.mbt), blow: s.blow > 0, pump: s.pump, planes: r(s.planes || 0), cav: !!s.cav, noise: Math.round(s.noise || 0), pumping: s.pumping || 0,
       },
       players: [...this.players.values()].map((p) => ({
-        id: p.id, name: p.name, color: p.color, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), top: p.top, st: p.station, seat: p.seat, ai: p.ai ? 1 : 0,
+        id: p.id, name: p.name, color: p.color, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), pitch: r(p.pitch), top: p.top, deck: p.deck ? 1 : 0, box: p.box || 0, st: p.station, seat: p.seat, ai: p.ai ? 1 : 0,
         hp: Math.round(p.hp), down: r(Math.max(0, p.down), 10), work: p.work, mv: p.move, boost: p.boost > 0,
       })),
       ships: this.ships.map((q) => ({ id: q.id, type: q.type, x: r(q.x), z: r(q.z), y: q.y === undefined ? 0 : r(q.y), h: r(q.h, 1000), sp: r(q.speed), hp: Math.max(0, q.hp), sink: r(q.sink, 1000), list: r(q.list), trim: r(q.trim), hunt: q.mode === 'hunt' })),
@@ -1047,7 +1066,7 @@ export class Game {
       hazards: this.hazards.map((h) => ({ id: h.id, type: h.type, x: h.x, y: h.y, z: h.z, room: h.room, sys: h.sys, name: h.name, fix: r(h.fix), size: r(h.size || 1) })),
       contacts: [...this.contacts.values()].map((c) => ({ id: c.id, type: c.type, x: r(c.x, 1), z: r(c.z, 1), vx: r(c.vx), vz: r(c.vz), q: r(c.q), src: c.src })),
       sonar: { b: r(this.hydro ?? 0, 1000), lock: this.listen ? r(this.listen.t) : -1, heard: (this.heard || []).map((h) => [r(h.b, 1000), r(h.v)]) },
-      way: this.waypoint, report: this.report, plan: this.crew ? { k: this.crew.plan.k, h: r(wrap360(this.crew.plan.h), 1000), depth: this.crew.plan.depth, thr: this.crew.plan.thr, cmd: this.crew.cmd, hold: this.crew.hold } : null,
+      port: this.harbour?.view() ?? null, way: this.waypoint, report: this.report, plan: this.crew ? { k: this.crew.plan.k, h: r(wrap360(this.crew.plan.h), 1000), depth: this.crew.plan.depth, thr: this.crew.plan.thr, cmd: this.crew.cmd, hold: this.crew.hold } : null,
     };
   }
   drain() { const e = this.events; this.events = []; return e; }

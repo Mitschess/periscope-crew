@@ -2,13 +2,14 @@
 // They only press the same buttons a player can, by way of game.input().
 import { clamp, wrap, fwd, bearingTo, groundHeight, collideInside, roomAt, DOORS, STATIONS, SEATS, SPOTS, TUBES, WORLD_R, PERISCOPE_LIMIT, PERISCOPE_DEPTH, FIRE_LIMIT, HULL } from '../shared/world.js';
 import { CREW_INFO } from '../shared/crew.js';
+import { ROADS, fromPort, toPort } from '../shared/harbour.js';
 
 const [CAPTAIN, PILOT, CHIEF, SONAR, WEAPONS, ENGINEER] = [0, 1, 2, 3, 4, 5];
 const POST = { [PILOT]: 'helm', [CHIEF]: 'ballast', [SONAR]: 'sonar', [WEAPONS]: 'weapons' };
 const LANE = [0, 0.5, 0, 0];                       // free way through each room
 const CONN = { x: 0, z: -6.1, yaw: 0 }, MANEUVERING = { x: 0, z: 15.55, yaw: Math.PI };
 export const ORDERS = {
-  auto: 'Carry on, use your own judgement', scope: 'Go to periscope depth', deep: 'Go deep and quiet', surface: 'Surface the boat', attack: 'Close in and attack', way: 'Steer for the waypoint', stop: 'All stop',
+  auto: 'Carry on, use your own judgement', scope: 'Go to periscope depth', deep: 'Go deep and quiet', surface: 'Surface the boat', attack: 'Close in and attack', way: 'Steer for the waypoint', stop: 'All stop', home: 'Head for the harbour',
 };
 
 export class Crew {
@@ -49,6 +50,9 @@ export class Crew {
     const near = (t) => g.ships.filter((q) => !q.sink && (q.type === 'destroyer') === t).map((q) => ({ q, d: Math.hypot(q.x - s.x, q.z - s.z) })).sort((a, b) => a.d - b.d), dd = near(true)[0], known = [...g.contacts.values()].filter((c) => c.type !== 'destroyer' && !g.ships.some((q) => q.id === c.id && q.prize)).map((c) => ({ c, d: Math.hypot(c.x - s.x, c.z - s.z) })).sort((a, b) => a.d - b.d);
     P.silent = false; P.target = 0;
     const away = (x, z, off = 0) => wrap(bearingTo(x, z, s.x, s.z) + off);
+    if (g.harbour && g.harbour.k !== 'sea') {                                     // in the hands of the harbour: sail when she is loaded and nobody is outside
+      const h = g.harbour, out = [...g.players.values()].some((p) => p.deck || p.top), go = h.k === 'moored' && h.t > 6 && (['attack', 'way', 'scope', 'deep'].includes(this.cmd) || (h.ready && this.cmd === 'auto' && !out)); Object.assign(P, { k: 'port', h: s.h, depth: 0, thr: go ? 3 : 1 }); if (this.cmd === 'home' && h.k === 'moored') this.cmd = 'auto'; if (P.k !== was) g.emit('plan', { k: P.k }); return;
+    }
     if (th && this.cmd !== 'surface') {                                            // a torpedo is coming: run across its path, change depth
       const b = bearingTo(th.q.x, th.q.z, s.x, s.z), side = wrap(s.h - b) >= 0 ? 1 : -1; Object.assign(P, { k: 'evade', h: b + side * 1.15, thr: 5, depth: s.depth > 45 ? 25 : 70 });
     } else if (this.cmd === 'surface' || flood > 0.42 || (flood > 0.05 && !leaks && !g.hunted) || s.oxygen < 20) Object.assign(P, { k: flood > 0.05 ? 'pump' : 'surface', depth: 0, thr: 2, h: dd ? away(dd.q.x, dd.q.z) : s.h });
@@ -57,7 +61,7 @@ export class Crew {
       const run = g.charges.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 110) || (s.depth < 30 && dd && dd.d < 130);
       if (g.hunted > 0) this.quiet = g.time + 25; Object.assign(P, { k: 'deep', depth: 72, thr: run ? 4 : 2, silent: !run, h: dd ? away(dd.q.x, dd.q.z, 0.35 * Math.sign(wrap(s.h - bearingTo(dd.q.x, dd.q.z, s.x, s.z)) || 1)) : s.h });
     } else if (this.cmd === 'stop') Object.assign(P, { k: 'stop', thr: 1, depth: PERISCOPE_DEPTH, h: s.h });
-    else if (this.cmd === 'way' && g.waypoint) { const w = g.waypoint, d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 40) { this.cmd = 'auto'; g.waypoint = null; g.log('We are at the waypoint', 'good'); } Object.assign(P, { k: 'way', h: bearingTo(s.x, s.z, w.x, w.z), thr: d < 120 ? 2 : 4, depth: s.scope > 0.2 ? PERISCOPE_DEPTH : Math.max(PERISCOPE_DEPTH, Math.min(s.want, 40)) }); } else if (this.errand(P, dd)) { /* the mission says where to go */ } else if (known.length) {
+    else if (this.cmd === 'way' && g.waypoint) { const w = g.waypoint, d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 40) { this.cmd = 'auto'; g.waypoint = null; g.log('We are at the waypoint', 'good'); } Object.assign(P, { k: 'way', h: bearingTo(s.x, s.z, w.x, w.z), thr: d < 120 ? 2 : 4, depth: s.scope > 0.2 ? PERISCOPE_DEPTH : Math.max(PERISCOPE_DEPTH, Math.min(s.want, 40)) }); } else if (this.harbour(P)) { /* on the way home */ } else if (this.errand(P, dd)) { /* the mission says where to go */ } else if (known.length) {
       const { c, d } = known[0], sol = g.constructor.solve(s.x, s.z, c, 21); Object.assign(P, { k: 'attack', target: c.id, depth: PERISCOPE_DEPTH, thr: d > 520 ? 3 : d > 300 ? 2 : 2, h: d > 300 ? (sol ? sol.h : bearingTo(s.x, s.z, c.x, c.z)) : bearingTo(s.x, s.z, c.x, c.z) + 1.9 });
     } else {                                                                       // steer to cut across the reported course
       const r = g.anchor || { x: 0, z: 0 }, f = fwd(g.convoy?.h ?? 0); let best = r, lead = 0; for (let i = 0; i < 8; i++) { const v = g.convoy?.v ?? 3.8, x = r.x + f.x * v * lead, z = r.z + f.z * v * lead; best = { x, z }; lead = Math.hypot(x - s.x, z - s.z) / 6; } Object.assign(P, { k: 'search', depth: this.cmd === 'attack' ? PERISCOPE_DEPTH : Math.hypot(r.x - s.x, r.z - s.z) > 700 ? 30 : PERISCOPE_DEPTH, thr: 3, h: bearingTo(s.x, s.z, best.x, best.z) });
@@ -66,11 +70,16 @@ export class Crew {
     // never under somebody's keel at periscope depth
     if (P.depth < 20 && P.depth > 0) for (const o of g.ships) { const d = Math.hypot(o.x - s.x, o.z - s.z); if (!o.sink && d < 130) { P.depth = 32; break; } }
     if (s.battery < 18) P.thr = Math.min(P.thr, 2);
-    P.h = this.clearCourse(P.h, P.depth);
+    if (P.k !== 'port') P.h = this.clearCourse(P.h, P.depth); else if (!P.close) P.h = this.clearCourse(P.h, P.depth);
     // keep water under the keel: here, the way she points now, and the way she is going to turn
     let top = groundHeight(s.x, s.z); for (const a of [s.h, P.h, s.h + clamp(wrap(P.h - s.h), -0.6, 0.6)]) { const f = fwd(a); for (let d = 20; d < 60 + Math.abs(s.speed) * 14; d += 20) top = Math.max(top, groundHeight(s.x + f.x * d, s.z + f.z * d)); }
     const room = -top - 15; if (P.depth > room) { P.depth = Math.max(PERISCOPE_DEPTH, room); if (room < s.depth - 4) P.thr = Math.min(P.thr, 2); }
     if (P.k !== was) g.emit('plan', { k: P.k });
+  }
+  /** To the roads off the harbour, where the tugs take over. From behind the island she goes around first. */
+  harbour(P) {
+    const g = this.g, s = g.sub, h = g.harbour; if (!h || !(this.cmd === 'home' || h.home || h.call)) return false; const d = h.far, [x, z] = toPort(s.x, s.z), round = x > -150 && d > 150, w = round ? fromPort(-330, clamp(z, -260, 260)) : ROADS, run = Math.hypot(w.x - s.x, w.z - s.z); P.close = !round && d < 420;
+    Object.assign(P, { k: 'port', h: bearingTo(s.x, s.z, w.x, w.z), depth: d < 420 ? 0 : 30, thr: d < 190 ? 3 : run > 90 ? 4 : 3 }); return true;
   }
   /** Rescue and spy missions: nothing to shoot at, somewhere to be. */
   errand(P, dd) {
