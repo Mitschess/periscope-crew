@@ -44,7 +44,8 @@ export class Callouts {
       case 'burst': if (this.every('flood' + e.room, 7)) A.say(e.room ? `hand/flood${e.room}` : 'torp/flood', 3); break; case 'ignite': if (this.every('fire' + e.room, 7)) A.say(`hand2/fire${e.room}`, 3); break; case 'spark': A.say(e.sys === 'engine' ? 'eng/broke' : 'hand/broke', 2); break;
       case 'fixed': A.say(e.type === 'leak' ? 'hand/fixed' : e.type === 'fire' ? 'hand/out' : e.sys === 'engine' ? 'eng/back' : 'hand/power', 1); break; case 'loaded': A.say(`torp/loaded${e.tube + 1}`, 1); break;
       case 'order': { const k = e.depth; A.say(k === 0 ? 'co/surf' : k > 30 && b.depth < 15 ? 'co/down' : null, 1); A.say([0, 9, 40, 80].includes(k) ? `pilot/d${k}` : 'pilot/d', 1); if (k > b.depth + 8 && b.depth < 4) { A.klaxon(); A.say('pilot/dive', 1); } this.going = k; break; }
-      case 'blow': A.say('co/blow', 3); A.say('pilot/blow', 3); this.going = 0; A.klaxon(); break; case 'patrol': this.names.clear(); setTimeout(() => A.say(e.again ? 'co/again' : 'co/battle', 1), 1500); this.heat = 0.5; break; case 'won': A.cheer(18); A.say('co/home', 3); break;
+      case 'battle': if (e.on) { this.heat = Math.max(this.heat, 1); if (!e.auto) { A.shout('co/battle', { at: 0.9, hold: 1.5 }); this.burst(7); } A.say('eng/doors', 1, { wait: 9 }); A.say('xo/secure', 1, { wait: 12 }); } else { this.heat = 0.2; A.say('co/stand', 2); } break;
+      case 'blow': A.say('co/blow', 3); A.say('pilot/blow', 3); this.going = 0; A.klaxon(); break; case 'patrol': this.names.clear(); setTimeout(() => A.say(e.again ? 'co/again' : 'co/first', 1), 1500); this.heat = 0.5; break; case 'won': A.cheer(18); A.say('co/home', 3); break;
     }
   }
   burst(n) { for (let i = 0; i < n; i++) setTimeout(() => this.s.murmur('fight', 0.85), 250 + i * 480 + Math.random() * 300); }

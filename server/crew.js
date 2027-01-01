@@ -97,8 +97,8 @@ export class Crew {
 
   act(p, dt) {
     const g = this.g, s = g.sub, j = p.job; p.move = 0; if (!j) return;
-    if (j.k === 'station') { if (p.station === j.st) return this.console(p, j.st, dt); const q = SEATS[j.st], t = q ? { x: q.out[0], z: q.out[1] } : { x: 0.5, z: -1.6 }; if (this.walk(p, t.x, t.z, dt, 1.9)) g.useStation(p, j.st); return; }
-    const hurry = j.k === 'fix' ? 3.3 : j.k === 'stand' ? 1.5 : 2.4;
+    if (j.k === 'station') { if (p.station === j.st) return this.console(p, j.st, dt); const q = SEATS[j.st], t = q ? { x: q.out[0], z: q.out[1] } : { x: 0.5, z: -1.6 }; if (this.walk(p, t.x, t.z, dt, s.battle ? 3.2 : 1.9)) g.useStation(p, j.st); return; }
+    const hurry = (j.k === 'fix' ? 3.3 : j.k === 'stand' ? 1.5 : 2.4) * (s.battle ? 1.3 : 1);
     if (j.k === 'fix') { const side = j.x < 0 ? 1 : -1, reach = Math.abs(j.x) > 1.2 ? 1.1 : 0.85, x = Math.abs(j.x) > 1 ? j.x + side * reach : j.x > 0 ? j.x - 0.8 : j.x + 0.8; if (this.walk(p, clamp(x, -1, 1), clamp(j.z, -16, 15.9), dt, hurry, 0.5) || Math.hypot(p.x - j.x, p.z - j.z) < 1.3) { this.face(p, j.x, j.z, dt); p.work = String(j.id); } else p.work = null; return; }
     if (this.walk(p, j.x, j.z, dt, hurry)) { if (j.k === 'pump') { this.face(p, SPOTS.pump.x + 0.5, SPOTS.pump.z, dt); p.work = 'pump'; } else if (j.k === 'load') { this.face(p, TUBES[j.i].x, -16.4, dt); p.work = 'tube' + j.i; } else p.yaw += wrap(j.yaw - p.yaw) * Math.min(1, dt * 4); } else p.work = null;
   }

@@ -162,6 +162,7 @@ export const LOAD_STEPS = [null,
 export const SPOTS = {
   coffee: { x: 1.3, y: 1.15, z: 6.9 },
   pump: { x: 1.55, y: 0.9, z: 9.6 },
+  alarm: { x: 2.05, y: 1.45, z: -1.2 },     // the red battle stations box, by the periscope
   ladderIn: { x: LADDER.x, y: 1.3, z: LADDER.z },
   ladderTop: { x: 0, y: BRIDGE_Y + 0.1, z: -2.3 },
 };

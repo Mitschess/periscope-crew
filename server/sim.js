@@ -44,7 +44,7 @@ export class Game {
     this.waypoint = null;
     this.sub = {
       x: 0, z: 0, y: SUB_REST, depth: 0, h: 0, speed: 0, vy: 0, turn: 0, pitch: 0, roll: 0,
-      throttle: 1, rudder: 0, want: 0, silent: false,
+      throttle: 1, rudder: 0, want: 0, silent: false, battle: false, battleAuto: false,
       hull: 100, battery: 100, oxygen: 100, air: 100,
       tubes: [1, 1, 1, 1], rack: [4, 4], missiles: CREW_MISSILES, cm: DECOYS,
       // each tube: step 0 loaded, 1 open the breech, 2 torpedo onto the tray, 3 ram, 4 cable, 5 shut the breech. wet: flooded with the outer door open
@@ -53,7 +53,7 @@ export class Game {
       water: [0, 0, 0, 0], doors: [true, true, true], ping: 0, scopeUp: false,
     };
     this.auto = null; this.crew?.reset();
-    this.hunted = 0;
+    this.hunted = 0; this.doorT = [0, 0, 0]; this.calmT = 0; this.battleT = 0;
     this.drop = 0;
     for (const p of [...this.players.values()]) if (p.ai) this.players.delete(p.id); else this.spawnPlayer(p);
     this.crew?.fill();
@@ -91,6 +91,26 @@ export class Game {
   at(station) { for (const p of this.players.values()) if (p.station === station) return p; return null; }
   sitting(seat) { for (const p of this.players.values()) if (p.seat === seat) return p; return null; }
 
+  /**
+   * Battle stations. Doors stay shut, hands move faster and the tubes are loaded quicker, but running feet are heard in the water.
+   * Without a player it is the hunt itself that sounds the alarm, and that one ends by itself.
+   */
+  battle(on, p) {
+    const s = this.sub; if (s.battle === on) return;
+    s.battle = on; s.battleAuto = on && !p; this.calmT = 0;
+    if (on) for (let i = 0; i < 3; i++) this.doorT[i] = Math.min(this.doorT[i], 0.6 + i * 0.35);
+    this.emit('battle', { on, auto: !p }); this.log(on ? `${p ? p.name + ': b' : 'B'}attle stations!` : `${p ? p.name + ': s' : 'S'}ecure from battle stations`, on ? 'bad' : 'good');
+  }
+  stepBattle(dt) {
+    const s = this.sub; if (!s.battle) return;
+    for (let i = 0; i < 3; i++) {      // a door left open is pulled shut once everybody is through
+      if (!s.doors[i] || [...this.players.values()].some((p) => !p.top && Math.abs(p.z - DOORS[i]) < 1.2 && Math.abs(p.x) < 1)) { this.doorT[i] = Math.max(this.doorT[i], 1.2); continue; }
+      if ((this.doorT[i] -= dt) <= 0) { s.doors[i] = false; this.doorT[i] = 1.2; this.emit('door', { i, open: false }); }
+    }
+    this.calmT = this.hunted > 0 || this.etorps.length || this.charges.length ? 0 : this.calmT + dt;
+    if (s.battleAuto && this.calmT > 12) this.battle(false);
+  }
+
   near(p, s, r = 1.9) { return Math.hypot(p.x - s.x, p.z - s.z) <= r; }
 
   /** Apply one message from a client. Everything here is untrusted. */
@@ -117,6 +137,9 @@ export class Game {
         if (m.k === 'way' && !this.waypoint) return this.emit('deny', { id: p.id, text: 'Set a waypoint on the nav chart first' });
         this.crew.cmd = m.k; this.crew.t = 0; this.emit('bell'); return this.log(`${p.name}: ${ORDERS[m.k]}`, 'good');
       }
+      case 'battle':
+        if (this.phase !== 'play' || p.down > 0 || this.battleT > this.time) return;
+        this.battleT = this.time + 1.5; return this.battle(!s.battle, p);
       case 'climb': return this.climb(p);
       case 'door': {
         const i = m.i | 0;
@@ -495,6 +518,7 @@ export class Game {
       this.stepSub(dt);
       this.stepTubes(dt);
       this.stepHazards(dt);
+      this.stepBattle(dt);
       this.stepContacts(dt);
     } else if (this.phase === 'lost') {
       const s = this.sub, floor = groundHeight(s.x, s.z) + 3.2;
@@ -645,7 +669,7 @@ export class Game {
     if (s.scope > 0.3 && Math.abs(s.speed) > 7) { this.strain = (this.strain || 0) + dt; if (this.strain > 1 && !(this.strainT > this.time)) { this.strainT = this.time + 6; this.log('Too fast with the periscope up: it will bend', 'warn'); } if (this.strain > 9) { this.strain = 0; this.addHazard('broken', 'periscope'); } } else this.strain = Math.max(0, (this.strain || 0) - dt);
     // the screw boils the water when it turns too fast for the depth, and that is loud
     s.cav = !s.silent && Math.abs(s.speed) > 4.6 + depth * 0.09;
-    s.noise = (s.silent ? 40 + Math.abs(s.speed) * 12 : 65 + Math.abs(s.speed) * 38) * (s.cav ? 1.3 : 1) + (s.pump ? 40 : 0);
+    s.noise = (s.silent ? 40 + Math.abs(s.speed) * 12 : 65 + Math.abs(s.speed) * 38) * (s.cav ? 1.3 : 1) + (s.pump ? 40 : 0) + (s.battle && !s.silent ? 25 : 0);
     // a hard turn at speed leaves a whirl of bubbles that can fool a torpedo
     if (Math.abs(s.turn) > 0.105 && Math.abs(s.speed) > 7 && !(this.knuckleT > this.time)) { this.knuckleT = this.time + 9; this.decoys.push({ id: this.nextId++, x: s.x - f.x * 42, y: s.y, z: s.z - f.z * 42, life: 8, knuckle: true }); this.emit('knuckle', { x: s.x - f.x * 42, y: s.y, z: s.z - f.z * 42 }); }
 
@@ -678,12 +702,13 @@ export class Game {
       if (h && this.near(p, h, 2.7)) work.set(id, (work.get(id) || 0) + (p.ai ? 0.7 : p.boost > 0 ? 1.5 : 1));
     }
     // Loading. Hands work the doors and the cable, machines move the torpedo once the lever is pulled.
+    const rush = s.battle ? 1.35 : 1;
     for (let i = 0; i < 4; i++) {
       const T = s.tb[i], p = loading.get(i), L = LOAD_STEPS[T.step]; if (!L || s.tubes[i]) continue;
       if (p && !p.ready && !T.run) { p.ready = true; this.emit('lever', { tube: i }); }
       const wait = this.loadBlock(i);
       if (wait) { if (p && !p.ai && !(p.denyT > this.time)) { p.denyT = this.time + 3; this.emit('deny', { id: p.id, text: wait }); } continue; }
-      if (L.machine) { if (p && !T.run) { T.run = true; if (T.step === 2) { const a = TUBES[i].x < 0 ? 0 : 1; T.from = s.rack[a] ? a : 1 - a; s.rack[T.from]--; } this.emit('machine', { tube: i, step: T.step }); } if (T.run) T.k += dt / L.time; } else T.k = p ? T.k + dt * (p.boost > 0 ? 1.5 : 1) / L.time : Math.max(0, T.k - dt * 0.4);
+      if (L.machine) { if (p && !T.run) { T.run = true; if (T.step === 2) { const a = TUBES[i].x < 0 ? 0 : 1; T.from = s.rack[a] ? a : 1 - a; s.rack[T.from]--; } this.emit('machine', { tube: i, step: T.step }); } if (T.run) T.k += dt * rush / L.time; } else T.k = p ? T.k + dt * rush * (p.boost > 0 ? 1.5 : 1) / L.time : Math.max(0, T.k - dt * 0.4);
       if (T.k < 1) continue;
       this.emit('clunk', { step: T.step, tube: i }); T.k = 0; T.run = false; T.step = T.step === 5 ? 0 : T.step + 1;
       if (!T.step) { s.tubes[i] = 1; if (p) p.work = null; this.emit('loaded', { tube: i }); this.log(`Tube ${i + 1} loaded`, 'good'); }
@@ -854,7 +879,7 @@ export class Game {
     if (gain > 0) { sh.alert = Math.min(1.5, sh.alert + gain * dt); if (sh.mode === 'hunt' || sh.alert > 0.6) { sh.lx = s.x; sh.lz = s.z; } } else sh.alert = Math.max(0, sh.alert - dt * 0.03);
     if (sh.mode === 'escort' && sh.alert >= 1) {
       sh.mode = 'hunt'; sh.dropT = 1; sh.gunT = 3;
-      this.emit('alarm'); this.log('Destroyer is hunting us!', 'bad');
+      this.emit('alarm'); this.log('Destroyer is hunting us!', 'bad'); this.battle(true);
     } else if (sh.mode === 'hunt' && sh.alert < 0.3) { sh.mode = 'escort'; this.log('Destroyer lost us', 'good'); this.emit('slipped'); }
   }
 
@@ -988,7 +1013,7 @@ export class Game {
       patrol: this.patrol, goal: this.goal, killed: this.killed, tons: this.tons, sunk: this.sunk, stats: this.stats, hunted: r(this.hunted),
       sub: {
         x: r(s.x), z: r(s.z), y: r(s.y, 1000), h: r(s.h, 10000), pitch: r(s.pitch, 10000), roll: r(s.roll, 10000), speed: r(s.speed), depth: r(s.depth), vy: r(s.vy),
-        throttle: s.throttle, rudder: r(s.rudder), want: r(s.want), silent: s.silent, hull: r(s.hull, 10), battery: r(s.battery, 10), oxygen: r(s.oxygen, 10), air: r(s.air, 10),
+        throttle: s.throttle, rudder: r(s.rudder), want: r(s.want), silent: s.silent, battle: s.battle, hull: r(s.hull, 10), battery: r(s.battery, 10), oxygen: r(s.oxygen, 10), air: r(s.air, 10),
         tubes: s.tubes, load: s.tb.map((q) => (q.step ? r((q.step - 1 + q.k) / 5) : 0)), tb: s.tb.map((q) => [q.step, r(q.k), q.run ? 1 : 0, r(q.wet), q.shot ? 1 : 0, q.from]), rack: s.rack, reserve: this.reserve, missiles: s.missiles, cm: s.cm, water: s.water.map((w) => r(w, 1000)),
         doors: s.doors, ping: r(s.ping), scopeUp: s.scopeUp, scope: r(s.scope, 1000), mbt: r(s.mbt), blow: s.blow > 0, pump: s.pump, planes: r(s.planes || 0), cav: !!s.cav, noise: Math.round(s.noise || 0), pumping: s.pumping || 0,
       },

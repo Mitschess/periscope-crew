@@ -22,9 +22,24 @@ let _diff; const diffuser = () => { if (_diff) return _diff; const c = document.
 export class Interior {
   constructor(scene, renderer) {
     this.scene = scene; this.t = 0; this.alert = 0; this.hz = new Map(); this.level = [0, 0, 0, 0]; if (renderer) scene.environment = roomEnv(renderer); scene.environmentIntensity = 0.5; scene.background = new THREE.Color('#050708');
-    this.buildShell(); this.buildTorpedoRoom(); this.buildControl(); this.buildMess(); this.buildEngine(); this.buildDoors(); this.buildLights(); this.buildWater(); addDetail(this); this.mapTops();
+    this.buildShell(); this.buildTorpedoRoom(); this.buildControl(); this.buildMess(); this.buildEngine(); this.buildDoors(); this.buildAlarm(); this.buildLights(); this.buildWater(); addDetail(this); this.mapTops();
   }
   put(k, o) { const g = k.build({ room: true, ...o }); this.scene.add(g); return g; }
+  /** The battle stations box: a red mushroom button under a hinged guard, with its own lamp. */
+  buildAlarm() {
+    const { y, z } = SPOTS.alarm, x = HALF_W - 0.02, k = new Kit(0.006), face = x - 0.115;
+    k.box('paint', '#2b3033', 0.02, 0.46, 0.34, x - 0.01, y - 0.01, z); k.box('paint', '#a8281a', 0.095, 0.3, 0.27, x - 0.065, y, z); for (const a of [-1, 1]) for (const b of [-1, 1]) k.cyl('metal', '#9aa1a1', 0.011, 0.011, 0.012, x - 0.022, y - 0.01 + a * 0.205, z + b * 0.145, [0, 0, PI / 2], 6);
+    for (let i = 0; i < 9; i++) k.box('paint', i % 2 ? '#1c1f21' : '#e0b32c', 0.004, 0.026, 0.03, face - 0.001, y - 0.132, z - 0.12 + i * 0.03);
+    k.cyl('metal', '#c9cdcc', 0.062, 0.068, 0.022, face - 0.01, y - 0.03, z, [0, 0, PI / 2], 30); k.cyl('paint', '#e0b32c', 0.084, 0.084, 0.006, face - 0.002, y - 0.03, z, [0, 0, PI / 2], 34);
+    k.cyl('metal', '#8a9293', 0.03, 0.034, 0.035, x - 0.065, y + 0.165, z, null, 22); k.rod('metal', '#8a9293', 0.014, [x - 0.03, y + 0.2, z - 0.1], [x - 0.03, 2.16, z - 0.1], 10); k.cyl('metal', '#6d7577', 0.022, 0.022, 0.03, x - 0.03, y + 0.16, z - 0.1, null, 14); this.put(k, { cast: false });
+    const b = new Kit(0.004); b.cyl('metal', '#9aa1a1', 0.024, 0.024, 0.05, -0.012, 0, 0, [0, 0, PI / 2], 18); b.cyl('paint', '#d0200e', 0.05, 0.046, 0.022, -0.042, 0, 0, [0, 0, PI / 2], 34); b.ball('paint', '#d0200e', 0.05, -0.05, 0, 0, [0.36, 1, 1], 26); const push = b.build({ room: true, cast: false }); push.position.set(face - 0.02, y - 0.03, z); this.scene.add(push);
+    const guard = new THREE.Group(), glass = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.17, 0.19), new THREE.MeshStandardMaterial({ color: '#dfe8ea', transparent: true, opacity: 0.16, roughness: 0.08, metalness: 0.1, depthWrite: false })); glass.position.set(-0.085, -0.085, 0); const g = new Kit(0.003);
+    for (const s of [-1, 1]) { g.box('metal', '#b9bfbf', 0.012, 0.17, 0.01, -0.085, -0.085, s * 0.095); g.box('metal', '#b9bfbf', 0.085, 0.012, 0.01, -0.043, -0.006, s * 0.095); g.box('metal', '#b9bfbf', 0.085, 0.012, 0.01, -0.043, -0.164, s * 0.095); } g.box('metal', '#b9bfbf', 0.012, 0.012, 0.2, -0.085, -0.17, 0); g.cyl('metal', '#8a9293', 0.009, 0.009, 0.21, 0, 0, 0, [PI / 2, 0, 0], 12); guard.add(glass, g.build({ room: true, cast: false })); guard.position.set(face - 0.004, y + 0.062, z); this.scene.add(guard);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.032, 20, 14), new THREE.MeshBasicMaterial({ color: '#4a120c' })); lamp.position.set(x - 0.065, y + 0.195, z); lamp.scale.y = 1.25; this.scene.add(lamp);
+    this.plate('BATTLE STATIONS', face - 0.003, y + 0.108, z, -PI / 2, 0.24, { bg: '#f0ede2', fg: '#a8281a' }); this.box = { push, guard, lamp, x: push.position.x, k: 0, p: 0 };
+  }
+  /** Somebody hit it: the guard flies up and the button goes in. */
+  pressAlarm() { this.box.p = 1; }
   /** The ballast valve is worked by hand: grip, a third of a turn, let go, reach back. Left opens the air and she rises, right vents and she dives. */
   turnValve(dt, s) {
     const c = this.crank, gap = s.depth - s.want, moved = Math.abs(s.want - (c.want ?? s.want)) > 0.01 && Math.abs(s.planes || 0) < 0.05, tank = Math.abs(s.mbt - (c.mbt ?? s.mbt)) > 1e-4; c.want = s.want; c.mbt = s.mbt;
@@ -270,7 +285,7 @@ void main(){ vec2 p=vec2((v.x-.5)*2.,v.y); float q=t*(1.25+fract(seed*.37)*.5)+s
   }
 
   update(dt, snap, me, eyeZ = 0) {
-    this.t += dt; const t = this.t, s = snap.sub, want = snap.hunted > 0 || snap.phase === 'lost' ? 1 : 0; if (this.fxU) this.fxU.t.value = t; this.alert += (want - this.alert) * Math.min(1, dt * 2);
+    this.t += dt; const t = this.t, s = snap.sub, want = s.battle || snap.phase === 'lost' ? 1 : 0; if (this.fxU) this.fxU.t.value = t; this.alert += (want - this.alert) * Math.min(1, dt * 2);
     const red = this.red ??= new THREE.Color('#ff2a1a'), pw = s.battery <= 0 ? 0.3 : 1; this.shock = Math.max(0, (this.shock || 0) - dt * 1.4);
     const near = [...this.lamps].sort((a, b) => Math.abs(a.z - eyeZ) - Math.abs(b.z - eyeZ)).slice(0, 5); for (const o of this.spots) if (!near.includes(o.lamp)) { o.lamp = near.find((l) => !this.spots.some((k) => k.lamp === l)); o.q.position.set(o.lamp.x, CEIL - 0.16, o.lamp.z); o.q.target.position.set(o.lamp.x, 0, o.lamp.z); o.q.shadow.needsUpdate = true; }
     this.spots[this.turn = (this.turn + 1) % 5].q.shadow.needsUpdate = true;
@@ -278,6 +293,7 @@ void main(){ vec2 p=vec2((v.x-.5)*2.,v.y); float q=t*(1.25+fract(seed*.37)*.5)+s
     for (const l of this.lamps) { l.f = (pw < 1 && Math.sin(t * 23 + l.phase) > 0.6 ? 0.15 : 1) * pw * (1 - this.shock * (Math.sin(t * 61 + l.phase) > 0 ? 0.85 : 0)); (l.now ??= new THREE.Color()).copy(l.col).lerp(red, this.alert * 0.9); l.bulb.material.color.copy(l.now).multiplyScalar(0.12 + l.f * (1.08 - this.alert * 0.45)); }
     for (const { q, lamp: l } of this.spots) { q.color.copy(l.now); q.intensity = l.power * 1.5 * l.f * (1 - this.alert * 0.45) * (1 - THREE.MathUtils.smoothstep(Math.abs(l.z - eyeZ), 7.5, 10.6)); }
     this.hemi.intensity = (0.5 - this.alert * 0.27) * (0.4 + pw * 0.6); this.hemi.color.set('#c9dbe4').lerp(red, this.alert * 0.75); this.scene.environmentIntensity = (0.4 - this.alert * 0.26) * (0.35 + pw * 0.65);
+    { const b = this.box, up = b.p > 0 || s.battle ? 1 : 0; b.p = Math.max(0, b.p - dt * 1.6); b.k += (up - b.k) * Math.min(1, dt * 11); b.guard.rotation.z = -b.k * 2.0; b.push.position.x = b.x + (b.p > 0.25 && b.p < 0.85 ? 0.016 : s.battle ? 0.009 : 0); b.lamp.material.color.set('#4a120c').lerp(red, s.battle ? 1 : 0).multiplyScalar(s.battle ? 0.6 + 2.4 * Math.pow(Math.max(0, Math.sin(t * 5)), 4) : 1); }
     this.beacons.forEach((b, i) => b.material.color.set('#3a0f0b').lerp(red, this.alert).multiplyScalar(this.alert > 0.3 ? 0.4 + 3 * Math.pow(Math.max(0, Math.sin(t * 5 + i)), 6) : 1));
     this.doors.forEach((d, i) => { const w = s.doors[i] ? -1.75 : 0; d.rotation.y += (w - d.rotation.y) * Math.min(1, dt * 5); }); this.wheel.rotation.z = -s.rudder * 1.1; this.wheel.position.z = -7.72 + clamp1(s.vy * 0.02); this.turnValve(dt, s); for (const m of this.shafts) m.rotation.z += dt * s.speed * 2.2; this.pump.rotation.z = THREE.MathUtils.lerp(this.pump.rotation.z, s.pumping ? 0.9 + Math.sin(t * 7) * 0.25 : 0, dt * 6);
     if (this.uppers) this.uppers.sonar.tex.offset.y = t * 0.02;
