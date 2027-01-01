@@ -62,7 +62,7 @@ export class Harbour {
       if (u >= 1) { this.k = 'sea'; this.t = 0; this.armed = false; s.speed = 3; s.throttle = 3; g.emit('clear'); g.log('Clear of the harbour. She is yours', 'good'); } return;
     }
     // alongside
-    s.x = PORT.x; s.z = PORT.z; s.h = PORT.h; if (s.throttle !== 1) { if (s.throttle > 1) return this.castOff(); s.throttle = 1; }
+    s.x = PORT.x; s.z = PORT.z; s.h = PORT.h; if (s.throttle !== 1) { const pilot = g.at('helm'); if (s.throttle > 1 && (this.t > 1.5 || (pilot && !pilot.ai))) return this.castOff(); s.throttle = 1; }
     s.hull = Math.min(100, s.hull + dt * 2.4); s.battery = Math.min(100, s.battery + dt * 6); s.water = s.water.map((w) => Math.max(0, w - dt * 0.05)); if (g.hazards.length && (this.fixT += dt) > 3) { this.fixT = 0; g.hazards.shift(); }
     const need = this.need; if (!this.touched && !this.open && need && this.t > 2.5) { this.open = true; g.emit('hatch', { open: true }); } if (this.open && !this.touched && !need && !this.crane && this.hatch >= 1) { this.open = false; g.emit('hatch', { open: false }); }
     const hand = [...g.players.values()].find((p) => p.deck && p.work === 'crane' && at(p, LEVERS, 2.2)), was = this.crane;

@@ -166,6 +166,10 @@ Sources: torpedo tubes (Wikipedia, Naval Undersea Museum, US patent 5208422), sh
 
 **The enemy submarine.** She changes depth, listens, fires torpedoes, turns away from ours and sometimes drops a decoy. Only sonar finds her. A torpedo aimed at her dives to her depth and homes in.
 
+**The home harbour.** The boat starts alongside the quay of the first island with 6 of 10 torpedoes in the racks. The crane needs 10 seconds for each torpedo, 5.5 with a player at the levers; dock hands bring one crate every 10 seconds, players can carry them too. Alongside, the hull is repaired and the air and reactor recover. Ringing up the engine lets go the lines: everybody outside goes below, the loading hatch shuts and two tugs pull her clear. Coming back: surface within 120 m of the anchor mark at less than 6 m/s. Between two patrols the crew is called home when fewer than 5 torpedoes are left or the hull is under 50. The last patrol ends in the harbour. Places and walking: `shared/harbour.js`; rules: `server/harbour.js`; models: `public/js/harbour.js`.
+
+**Lighter graphics.** Sculpted parts have three levels of detail, noise comes from one small texture, shadows are drawn with simple shapes, and Settings has Light, Normal and High and a limit for frames per second.
+
 **Training.** Thirteen lessons, each with a text, a spoken order and an arrow over the next thing to use. The computer crew stays passive, nothing can sink the boat, and the first patrol follows.
 
 **Difficulty.** Checked with computer crews alone, twelve runs each: nearly every run of patrols 1, 2, 4 and 5 is finished, about six in ten of patrol 3, and one in three of patrol 6.

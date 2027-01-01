@@ -19,6 +19,21 @@ Pemain baru bisa mulai dari **Training**: 13 langkah singkat, dari menyetir samp
 
 ![Rakit penyelamat](pictures/version%207/03-life-raft.jpg)
 
+## Pelabuhan
+
+Kapal berangkat dari dermaga. Derek menurunkan torpedo satu per satu lewat palka di geladak, dan pekerja dermaga membawa peti masuk.
+
+![Pelabuhan](pictures/version%207/08-home-harbour.jpg)
+
+- **Ikut membantu:** naik tangga ke anjungan, turun ke geladak, lalu jalan lewat titian ke dermaga. Tahan E di tuas derek, atau angkat peti dan bawa ke palka bulat di belakang menara.
+- **Berangkat:** naikkan mesin di Helm. Kapal tunda menarik kapal keluar.
+- **Pulang:** di Nav chart, menuju tanda jangkar. Naik ke permukaan dan pelan, kapal tunda yang mengurus sisanya. Di dermaga lambung diperbaiki, torpedo, rudal, dan countermeasure diisi lagi.
+- Setelah patroli terakhir, game tamat saat kapal kembali ke dermaga.
+
+## Kalau laptopnya berat
+
+Di **Settings**, pilih gambar Light, Normal, atau High, dan batas 30 atau 60 gambar per detik. Light paling ringan.
+
 ## Unduh dan main (Windows)
 
 1. Buka halaman [Releases](../../releases/latest) dan unduh **PeriscopeCrew.exe**.

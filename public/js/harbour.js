@@ -1,7 +1,7 @@
 // The home harbour in 3D: quay, crane, lorry, stores, shed, tugs and the people who work there. Built in the boat's own frame, so 0,0,0 is where the boat lies.
 import * as THREE from 'three';
 import { Kit, sign, surface, fbm, noise, materials } from './kit.js';
-import { buildTorpedo, buildCrew, animateCrew } from './models.js';
+import { buildTorpedo, torpedoKit, buildCrew, animateCrew } from './models.js';
 import { PORT, SUB_REST, FLOOR_Y, DECK_Y, lerp, wrap } from '/shared/world.js';
 import { QUAY_Y as Q, HATCH, HOLD, GANGWAY, CRANE, LEVERS, STACK, LORRY, SHED, craneAt, footing } from '/shared/harbour.js';
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), PI = Math.PI, SEA = -(SUB_REST + FLOOR_Y), GREY = '#8f8f88', STEEL = '#596166', YEL = '#b98a35', DARK = '#23282a', WHITE = '#c9cbc4';
@@ -101,7 +101,7 @@ const along = (u) => { let d = clamp(u) * SUM, i = 0; while (i < LEN.length - 1 
 
 export class HarbourView {
   constructor(world, inside) {
-    concrete(); const g = this.group = new THREE.Group(); g.position.set(PORT.x, SUB_REST + FLOOR_Y, PORT.z); g.rotation.y = -PORT.h; world.add(g);
+    concrete(); const g = this.group = new THREE.Group(); g.position.set(PORT.x, SUB_REST + FLOOR_Y, PORT.z); g.rotation.y = -PORT.h; g.visible = false; world.add(g);
     const [k, f] = buildQuay(); buildShed(k, f); buildCraneBase(k, f); g.add(k.build()); this.fine = new THREE.Group(); this.fine.add(f.build({ cast: false })); g.add(this.fine);
     this.jib = buildJib(); this.jib.position.set(CRANE.x, 0, CRANE.z); g.add(this.jib);
     { const t = new Kit(0.02); t.box('paint', '#3e4547', 1.3, 0.3, 0.9, 0, 0, 0); for (const x of [-0.5, 0.5]) for (const z of [-0.3, 0.3]) t.cyl('metal', '#8b9192', 0.1, 0.1, 0.08, x, 0.2, z, [0, 0, PI / 2], 14); this.trolley = t.build(); this.jib.add(this.trolley); }
@@ -119,13 +119,13 @@ export class HarbourView {
   /** Daylight through the open loading hatch, seen from the torpedo room, and the torpedo that comes down through it */
   buildBelow(inside) {
     const g = this.below = new THREE.Group(), k = new Kit(0.01), y = 2.5, w = HATCH.x1 - 0.14, z0 = -13.72, z1 = -12.2, m = (z0 + z1) / 2; for (const s of [-1, 1]) k.box('paint', '#8f958e', 0.07, 0.16, z1 - z0 + 0.14, s * (w + 0.03), y, m); for (const z of [z0 - 0.03, z1 + 0.03]) k.box('paint', '#8f958e', w * 2 + 0.12, 0.16, 0.07, 0, y, z); for (const s of [-1, 1]) k.rod('metal', '#b9bebe', 0.018, [w + 0.12, 0, z1 - 0.3 + s * 0.2], [w - 0.02, y, z1 - 0.3 + s * 0.2], 10); for (let i = 1; i < 8; i++) k.rod('metal', '#b9bebe', 0.015, [w + 0.12 - i * 0.0175, i * 0.31, z1 - 0.5], [w + 0.12 - i * 0.0175, i * 0.31, z1 - 0.1], 8); g.add(k.build({ room: true }));
-    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, z1 - z0).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: '#b8cbd6' })); this.sky.position.set(0, y + 0.02, m); g.add(this.sky); this.drop = buildTorpedo(); g.add(this.drop); g.visible = false; inside.add(g);
+    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, z1 - z0).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: '#b8cbd6' })); this.sky.position.set(0, y + 0.02, m); g.add(this.sky); this.drop = torpedoKit(new Kit(0.004), 0, 0, 0, 6.2, 0.3).build({ room: true }); g.add(this.drop); g.visible = false; inside.add(g);
   }
   /** p: what the server says about the harbour. eye: the camera in the world. env: for the height of the sea. */
   update(dt, t, p, s, eye, env, sub, outside) {
     const k = p?.k ?? 'sea', moored = k === 'moored', g = this.group, far = Math.hypot(eye.x - PORT.x, eye.z - PORT.z); this.lid += clamp((p?.hatch ?? 0) - this.lid, -dt, dt); sub.lid?.userData.open(this.lid);
     let d = (p?.crane ?? 0) - this.c; if (d < -0.5) d += 1; if (Math.abs(d) > 0.3) this.c = p.crane; else this.c = (this.c + d * Math.min(1, dt * 8) + 1) % 1; const C = craneAt(this.c), busy = moored && (p.need > 0 || p.crane > 0), on = busy && C.full;
-    if (this.below) { const open = moored && this.lid > 0.05; this.below.visible = open; if (open) { this.sky.material.color.copy(env.skyTint ?? _sky).multiplyScalar(0.25 + 0.9 * this.lid); this.drop.visible = on && C.y < -0.2; this.drop.position.set(C.x, Q + C.y + 0.7, C.z + 2.5); this.drop.rotation.x = -C.tip; } }
+    if (this.below) { const open = moored && this.lid > 0.05; this.below.visible = open; if (open) { this.sky.material.color.copy(env.skyTint ?? _sky).multiplyScalar(0.25 + 0.9 * this.lid); const dy = Q + C.y + 0.7; this.drop.visible = on && C.y < 0.6; this.drop.position.set(C.x, dy, -12.96 + (dy - 2.5) * 0.715); this.drop.rotation.x = -C.tip; } }
     g.visible = outside && far < 2200; if (!g.visible) return; this.fine.visible = far < 420;
     const top = this.jib.userData.top - 0.75; this.jib.rotation.y = C.a; this.trolley.position.set(0, top, C.r); const y = Q + C.y, hy = y + 1.15; this.rope.position.set(C.x, top, C.z); this.rope.scale.y = Math.max(0.1, top - hy - 0.95); this.hook.position.set(C.x, hy, C.z); this.load.visible = on; this.load.position.set(C.x, y, C.z); this.load.rotation.x = -C.tip; this.legs.forEach((m, i) => { m.visible = on; if (!on) return; const q = i ? 1.1 : -1.1, a = _a.set(C.x, y + Math.sin(C.tip) * q + 0.3, C.z + Math.cos(C.tip) * q), b = _b.set(C.x, hy + 0.5, C.z); m.position.copy(a); m.scale.y = a.distanceTo(b); m.quaternion.setFromUnitVectors(_u, b.sub(a).normalize()); });
     const left = Math.max(0, (p?.need ?? 4) - (on ? 1 : 0)); this.lorry.userData.load.forEach((m, i) => { m.visible = i < left && !(i === 0 && on && C.y < 2.2); });
