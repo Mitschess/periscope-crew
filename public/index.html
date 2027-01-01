@@ -6,6 +6,8 @@
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/menu.css">
+<script>/* The game file stays awake as long as one of its pages holds this line. */
+(function hold() { if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) new WebSocket('ws://' + location.host + '/ws').onclose = () => setTimeout(hold, 1500); })();</script>
 <script type="importmap">{"imports":{"three":"/lib/three/three.module.js","three/addons/":"/lib/three/addons/"}}</script>
 </head>
 <body class="menu">

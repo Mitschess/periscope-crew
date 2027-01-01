@@ -27,9 +27,10 @@ else {
     quit: end,
     ready(port, count) {
       crew = count; win = openWindow(`http://localhost:${port}/?app=1`, 'window');
-      // closed the window: keep the boat going while friends are still aboard, then stop
-      const wait = () => { if (closing) return; let calm = 0; setInterval(() => { calm = crew() ? 0 : calm + 1; if (calm > 2) process.exit(); }, 1000); };
-      if (win) win.on('exit', wait); else setTimeout(() => { let calm = 0; setInterval(() => { calm = crew() ? 0 : calm + 1; if (calm > 180) process.exit(); }, 1000); }, 20000);
+      // Every open game page holds a line to this server, so the lines tell when the last window is gone. The browser process does not:
+      // Edge often hands the window to another process and ends at once (run as administrator, an update, a leftover Edge).
+      let gone = false, seen = false, calm = 0; win?.on('exit', () => { gone = true; });
+      setInterval(() => { if (crew()) { seen = true; calm = 0; } else calm++; if (!closing && calm > (seen && win && gone ? 10 : 180)) process.exit(); }, 1000);
     },
   };
   process.on('uncaughtException', (e) => message('The game had to stop: ' + e.message));

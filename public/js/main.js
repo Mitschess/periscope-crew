@@ -380,7 +380,7 @@ function menuFrame(dt) {
 }
 
 // ---------- menu ----------
-const inApp = new URLSearchParams(location.search).has('app'), quit = () => fetch('/quit', { method: 'POST', headers: { 'x-periscope': '1' } }); for (const b of document.querySelectorAll('.quit')) { b.hidden = !inApp; b.onclick = quit; }
+const inApp = new URLSearchParams(location.search).has('app'), quit = () => { leaving = true; fetch('/quit', { method: 'POST', headers: { 'x-periscope': '1' } }).catch(() => {}); setTimeout(() => window.close(), 700); }; for (const b of document.querySelectorAll('.quit')) { b.hidden = !inApp; b.onclick = quit; }
 menu = new Menu({ warm: warmRooms, isApp: inApp, peek, sound, quit,
   start: ({ name, color, room: room2, host, train }) => new Promise((done) => { aboard = (r) => { aboard = null; done(r); }; far = host || ''; myColor = color; store.set('pc-name', name); sound.start(); connect(name, room2, false, train || undefined); }),
   renderHelp: (box) => { const c = document.querySelector('#help .cols').cloneNode(true); c.querySelector('#voice')?.remove(); box.append(c); },
