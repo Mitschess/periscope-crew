@@ -1,4 +1,4 @@
-// Six faces. Millimetres before the 1.17 scale; the face looks along -z, the middle of the head is at 0.
+// Eight faces. Millimetres before the 1.17 scale; the face looks along -z, the middle of the head is at 0.
 import { box, clamp, cone, ell, fbm, gauss, hyp, mix, noise, sm, smax, smin, torus } from './sdf.mjs';
 const S = 1.17, two = (x, y, z, pts, r) => { let d = 1e3; for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, cone(x, y, z, pts[i], pts[i + 1], r[i] ?? r[0], r[i + 1] ?? r[0])); return d; };
 /** jaw 0..1 square, nose size, lady, age 0..1 wrinkles, cheek fullness, brow weight, lip fullness */
@@ -9,6 +9,8 @@ export const FACES = [
   { id: 3, jaw: 1, nose: 1.22, age: 0.9, cheek: 0.55, brow: 1.15, lip: 0.95, hat: 'beanie', hair: null, beard: ['moustache', 'long'], wide: 1.05, browUp: -1, open: 0.7, smile: -3, tilt: -5, low: 0.8 },
   { id: 4, jaw: 0.25, nose: 0.66, age: 0, cheek: 0.9, brow: 0.3, lip: 1.1, lady: 1, hat: 'cap', hair: 'bob', wide: 0.97, browUp: 4, open: 0.9, smile: 4.5, tilt: 4, raise: 1, low: 0.85 },
   { id: 5, jaw: 0.5, nose: 1.04, age: 0.25, cheek: 0.4, brow: 0.85, lip: 1.05, hat: 'goggles', hair: 'curly', beard: ['moustache', 'goatee'], stubble: 0.3, wide: 0.97, browUp: 2, open: 0.62, smile: 5, tilt: 0, low: 0.85, smirk: -2.5, raise: 5 },
+  { id: 6, jaw: 0.95, nose: 1.3, age: 0.7, cheek: 0.7, brow: 1.2, lip: 0.85, hair: 'short', beard: ['moustache'], stubble: 0.8, wide: 1.06, browUp: 0, open: 0.74, smile: 3, tilt: -3, low: 0.75, smirk: 2, raise: 2 },
+  { id: 7, jaw: 0.35, nose: 0.8, age: 0.15, cheek: 0.65, brow: 0.45, lip: 1.05, lady: 1, hair: 'bun', wide: 0.99, browUp: 2, open: 0.82, smile: 2.5, tilt: 2, raise: 2, low: 0.8 },
 ];
 export const EYE = (P) => ({ x: 30.5, y: 13, z: -75.5, r: P.lady ? 17.4 : 16.4 });
 export function makeHead(P) {

@@ -1,0 +1,5 @@
+// Mine fields on every chart: a hatched round area, and the single mines that are known for sure.
+export function drawMines(g, M, P, k, { c, fill, ball, size = 1 }, label) {
+  g.save(); for (const f of M.f) { const [x, y] = P(f.x, f.z), r = Math.max(12, f.r * k); g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); g.clip(); g.strokeStyle = c; g.globalAlpha = 0.28; g.lineWidth = 2 * size; g.beginPath(); for (let i = -r; i < r; i += 16 * size) { g.moveTo(x + i - r * 0.5, y + r); g.lineTo(x + i + r * 0.9, y - r); } g.stroke(); g.restore(); g.strokeStyle = c; g.lineWidth = 3 * size; g.setLineDash([14 * size, 9 * size]); g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.setLineDash([]); label('MINES', x, y - r - 16 * size - 2); }
+  for (const m of M.l) { if (!m.s) continue; const [x, y] = P(m.x, m.z), r = 7 * size; g.fillStyle = g.strokeStyle = ball; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.lineWidth = 2.5 * size; g.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r * 1.6, y + Math.sin(a) * r * 1.6); } g.stroke(); } g.restore();
+}

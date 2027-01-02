@@ -1,11 +1,10 @@
 // Sky, sun, sea, islands and the underwater world.
 // The sky with its clouds is rendered into a cube map when the weather changes; the sea and every metal surface reflect that map.
 import * as THREE from 'three';
-import { PORT, groundHeight, waveHeight } from '/shared/world.js';
+import { BASE, PORTS, baseAt, groundHeight, waveHeight } from '/shared/world.js';
 import { EDGE, coldAt, shoreMap } from '/shared/coast.js';
 import { Land } from './land.js';
 const _mid = new THREE.Vector3(), _dir = new THREE.Vector3(), _ax = new THREE.Vector3(), _ay = new THREE.Vector3();
-import { toPort } from '/shared/harbour.js';
 import { rnd, noise, fbm, surface, mergeGeometries } from './kit.js';
 import { SEA, seaUniforms, seaCore, seaFrag, glslWaves, glslSlope } from './sea/water.js';
 import { Waves, TILE, CAUSTIC } from './sea/waves.js';
@@ -23,6 +22,12 @@ const MOODS = [
   { zen: C('#2a3a68', 0.5), hor: C('#d98263', 0.72), sun: C('#ff8b55'), sunI: 2.4, el: 0.07, az: 0.35, cover: 0.55, lit: C('#ff9c78', 0.95), shade: C('#4b4560', 0.5), water: C('#0a2433', 0.42), scat: C('#39606a', 0.25), fog: 0.0007, exposure: 1.15, glow: 1.3, night: 0, wet: W3(0.030, 0.064, 0.098), day: W3(0.110, 0.032, 0.0235), see: W3(0.060, 0.0205, 0.0165), ray: 0.8, dim: 0.72 },
   { zen: C('#0b1a33', 0.28), hor: C('#22385a', 0.3), sun: C('#bcd0f2'), sunI: 0.75, el: 0.55, az: -0.6, cover: 0.36, lit: C('#8ba3c8', 0.34), shade: C('#141d30', 0.4), water: C('#061420', 0.35), scat: C('#1c4250', 0.08), fog: 0.0006, exposure: 1.9, glow: 0.35, night: 1, wet: W3(0.0040, 0.0200, 0.0390), day: W3(0.105, 0.028, 0.020), see: W3(0.060, 0.0190, 0.0155), ray: 0.5, dim: 0.5 },
 ];
+/** The same light under a grey sky. The sun goes, the colours turn to lead, and far things fade */
+const lum = (c) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11, overcast = (M, g) => {
+  if (!g || M.fog > 0.001) return M; const T = { ...M }, lead = (k, to) => { const l = lum(M[k]) * to; T[k] = M[k].clone().lerp(W3(l * 0.95, l * 1.005, l * 1.06), g * 0.9); };
+  lead('hor', 0.8); lead('zen', M.night ? 0.8 : 1.5); lead('lit', M.night ? 0.8 : 0.72); lead('shade', 0.8); lead('sun', 1); lead('water', 0.85); lead('scat', 0.6);
+  return Object.assign(T, { cover: M.cover + (0.93 - M.cover) * g, sunI: M.sunI * (1 - (M.night ? 0.5 : 0.8) * g), glow: M.glow * (1 - 0.85 * g), fog: M.fog + 0.00045 * g, exposure: M.exposure * (1 + (M.night ? 0.35 : 0.25) * g), ray: M.ray * (1 - 0.72 * g) });
+};
 const MAX_HULLS = 12;
 /** Distance to the shore for the water: breakers and the pale shelf */
 function coastTexture() { const { data, n } = shoreMap, h = new Uint16Array(data.length); for (let i = 0; i < h.length; i++) h[i] = THREE.DataUtils.toHalfFloat(data[i]); const t = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
@@ -90,7 +95,7 @@ void main(){
   vec3 body=uSea[8].rgb*(.62+.38*nv)+uScat*((.07+.5*back+.16*max(0.,dot(n,uSunDir)))*(.25+1.05*thick)+.55*back*max(0.,dot(g,-sh))*thick);      // light shines through the tops of the waves
   float shore=0.,shelf=0.;
   { float sd=-texture2D(uCoast,((p+${EDGE}.)/${shoreMap.cell}.+.5)/${shoreMap.n}.).r; if(sd<100.){ shelf=1.-smoothstep(2.4,66.,sd); float w=sd*.075-uTime*.16+lazy.b*.12; shore=(1.-smoothstep(2.4,26.,sd))*pow(.5+.5*sin(w*6.283),3.); } }   // metres off the shore
-  { vec2 hq=p-vec2(${PORT.x.toFixed(2)},${PORT.z.toFixed(2)}); float hx=hq.x*${Math.cos(PORT.h).toFixed(5)}+hq.y*${Math.sin(PORT.h).toFixed(5)}, hz=abs(-hq.x*${Math.sin(PORT.h).toFixed(5)}+hq.y*${Math.cos(PORT.h).toFixed(5)}-8.), hb=smoothstep(-100.,-75.,hx)*(1.-smoothstep(76.,100.,hz)); shore*=1.-hb; shelf*=1.-hb; }
+  ${Object.values(PORTS).map((P) => `{ vec2 hq=p-vec2(${P.x.toFixed(2)},${P.z.toFixed(2)}); if(dot(hq,hq)<180000.){ float hx=hq.x*(${P.c.toFixed(5)})+hq.y*(${P.n.toFixed(5)}), hz=abs(-hq.x*(${P.n.toFixed(5)})+hq.y*(${P.c.toFixed(5)})-${BASE.mid}.), hb=smoothstep(${BASE.x0}.,-205.,hx)*(1.-smoothstep(276.,${BASE.half}.,hz)); shore*=1.-hb; shelf*=1.-hb; } }`).join(' ')}
   body=mix(body,uScat*.9+uSea[8].rgb*.8,shelf*.45);
   float clear=(1.-F)*max(exp(-dist*.006),shelf*.5); vec3 col=body*(1.-F-clear)+sky*F;      // what lies below shows through the rest
   float fine=texture2D(uWav,p/2.3+g*.3).a, froth=texture2D(uWav,p.yx/.83+g*.5).a; pat=mix(pat*1.15+.02,pat*.5+fine*.38+froth*.18-.02,n3);   // broken, lacy foam pattern
@@ -155,8 +160,8 @@ export class Environment {
     const rock = surface(512, 9, (u, v) => { const a = fbm(u, v, 5, 7, 700), b = 1 - Math.abs(fbm(u, v, 9, 5, 710) * 2 - 1); return [0.55 + a * 0.35 + b * 0.18, a * 0.7 + b * 0.5, 0.86 + a * 0.12]; });
     const mat = new THREE.MeshStandardMaterial({ ...rock, vertexColors: true, metalness: 0, normalScale: new THREE.Vector2(1.1, 1.1) }); mat.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(uSea[8].w>.5&&vSeaW.y<-.75&&max(abs(vSeaW.x-uSea[10].x),abs(vSeaW.z-uSea[10].y))<uSea[9].w) discard;'); };   // near the camera the detailed sea floor takes over
     const pal = { rock: C('#6f6a62'), rock2: C('#4c4843'), sand: C('#a39478'), wet: C('#4d4a40'), snow: C('#dbe4ea', 1.15), ice: C('#a9c3d2'), heath: C('#5b5636'), grass: C('#4d5a2c'), grass2: C('#2f3f20'), bed: C('#4b4a3c'), bed2: C('#2b3432') }, c = new THREE.Color(), rough = (x, z) => fbm(x / 300 + 50, z / 300 + 50, 24, 5, 720) - 0.5;
-    const shape = (x, z) => { const y = groundHeight(x, z), [hx, hz] = toPort(x, z); if (hx > 4 && hx < 78 && Math.abs(hz - 8) < 84) return y; return y > -3 ? y + rough(x, z) * Math.min(1, (y + 3) / 7) * 9 : y; };
-    this.shape = shape; const tint = (x, y, z, ny) => { const n = noise(x / 9 + 900, z / 9 + 900, 4096, 3), m = noise(x / 34 + 900, z / 34 + 900, 4096, 4); if (y > 1.6) { const cold = coldAt(x, z), k = Math.min(1, Math.max(0, (0.87 - ny) * 5 + (m - 0.6) * 1.6)); c.copy(pal.grass).lerp(pal.grass2, n).lerp(pal.heath, Math.min(1, cold * 1.6 + Math.max(0, y - 45) / 60)); c.lerp(n > 0.5 ? pal.rock : pal.rock2, k); if (y < 4.2) c.lerp(pal.sand, (4.2 - y) / 2.6 * (ny > 0.8 ? 0.9 : 0.15) * (1 - cold * 0.7)); const line = 105 - cold * 112, w = Math.min(1, Math.max(0, (y - line + (m - 0.5) * 34) / 14)) * Math.min(1, Math.max(0.1, (ny - 0.56) * 6)); c.lerp(cold > 0.8 && n > 0.72 ? pal.ice : pal.snow, w); } else if (y > -1) c.copy(pal.wet).lerp(pal.rock2, n); else c.copy(pal.bed).lerp(pal.bed2, n * 0.6 + m * 0.4); return c.multiplyScalar(1.15 + (m - 0.5) * 0.3); }; tint.c = c;
+    const shape = (x, z) => { const y = groundHeight(x, z), q = baseAt(x, z); if (q && q[1] > 4 && q[1] < 142 && Math.abs(q[2] - BASE.mid) < 264) return y; return y > -3 ? y + rough(x, z) * Math.min(1, (y + 3) / 7) * 9 : y; };
+    this.shape = shape; const tint = (x, y, z, ny) => { const n = noise(x / 9 + 900, z / 9 + 900, 4096, 3), m = noise(x / 34 + 900, z / 34 + 900, 4096, 4); if (y > 1.6) { const cold = coldAt(x, z), k = Math.min(1, Math.max(0, (0.87 - ny) * 5 + (m - 0.6) * 1.6)); c.copy(pal.grass).lerp(pal.grass2, n).lerp(pal.heath, Math.min(1, cold * 1.6 + Math.max(0, y - 45) / 60)); c.lerp(n > 0.5 ? pal.rock : pal.rock2, k); if (y < 4.2) c.lerp(pal.sand, (4.2 - y) / 2.6 * (ny > 0.8 ? 0.9 : 0.15) * (1 - cold * 0.7)); const line = 105 - cold * 112, w = Math.min(1, Math.max(0, (y - line + (m - 0.5) * 34) / 14)) * Math.min(1, Math.max(0.1, (ny - 0.56) * 6)); c.lerp(cold > 0.8 && n > 0.72 ? pal.ice : pal.snow, w); const thin = Math.min(1, Math.max(0, (cold - 0.4) * 4)) * Math.min(1, Math.max(0, (m * 0.7 + n * 0.3 - 0.36) * 9)) * Math.min(1, Math.max(0, (ny - 0.68) * 6)); if (thin > w) c.lerp(pal.snow, thin - w); } else if (y > -1) c.copy(pal.wet).lerp(pal.rock2, n); else c.copy(pal.bed).lerp(pal.bed2, n * 0.6 + m * 0.4); return c.multiplyScalar(1.15 + (m - 0.5) * 0.3); }; tint.c = c;
     const patch = (x0, z0, size, seg, drop = 0) => {
       const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2).translate(x0, 0, z0), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, shape(x, z) - drop); uv.setXY(i, x / 17, z / 17); } g.computeVertexNormals(); for (let i = 0; i < p.count; i++) tint(p.getX(i), p.getY(i), p.getZ(i), g.attributes.normal.getY(i)).toArray(col, i * 3);
@@ -174,10 +179,11 @@ export class Environment {
   buildDeep() { this.life = new SeaLife(this.scene, this.U.uWav.value, this.shape); }
 
   /** Change the weather. With `now` it changes at once (nobody is outside to see it). */
-  setMood(i, now) { this.hidden = !!now; i %= MOODS.length; if (i !== this.target) { this.target = i; if (this.booted && !now) this.blend = 0; this.bakeT = 0; if (this.booted && now) { this.apply(1); this.bake(true); this.blend = null; } } else if (now && this.blend != null) { this.apply(1); this.bake(true); this.blend = null; } }
-  setHulls(list) { this.raw = list; const n = Math.min(list.length, MAX_HULLS); this.U.uHulls.value = n; for (let i = 0; i < n; i++) { const h = list[i]; this.U.uHull.value[i].set(h.x, h.z, h.h, 0); this.U.uDim.value[i].set(h.len, h.beam, Math.min(1, Math.abs(h.sp) / 9), h.k ?? 1); } }
+  setMood(i, now, sky) { this.hidden = !!now; i %= MOODS.length; this.rain = sky?.rain || 0; const grey = Math.round((sky?.grey || 0) * 4) / 4; if (i !== this.target || grey !== this.grey) { this.target = i; this.grey = grey; this.goal = overcast(MOODS[i], grey); if (this.booted && !now) this.blend = 0; this.bakeT = 0; if (this.booted && now) { this.apply(1); this.bake(true); this.blend = null; } } else if (now && this.blend != null) { this.apply(1); this.bake(true); this.blend = null; } }
+  /** rake: the part of her length by which the stem hangs out over the water, so that the foam begins where the water does */
+  setHulls(list) { this.raw = list; const n = Math.min(list.length, MAX_HULLS); this.U.uHulls.value = n; for (let i = 0; i < n; i++) { const h = list[i], lean = (h.rake || 0) * h.len; this.U.uHull.value[i].set(h.x - Math.sin(h.h) * lean / 2, h.z + Math.cos(h.h) * lean / 2, h.h, 0); this.U.uDim.value[i].set(h.len - lean, h.beam, Math.min(1, Math.abs(h.sp) / 9), h.k ?? 1); } }
   apply(k) {
-    const m = this.mood, T = MOODS[this.target], U = this.U; for (const q of Object.keys(T)) if (T[q].isColor) m[q].lerp(T[q], k); else m[q] += (T[q] - m[q]) * k;
+    const m = this.mood, T = this.goal ?? MOODS[this.target], U = this.U; for (const q of Object.keys(T)) if (T[q].isColor) m[q].lerp(T[q], k); else m[q] += (T[q] - m[q]) * k;
     this.sunDir.set(Math.sin(m.az) * Math.cos(m.el), Math.sin(m.el), -Math.cos(m.az) * Math.cos(m.el)).normalize(); U.uCover.value = m.cover; U.uGlow.value = m.glow; U.uSunI.value = m.sunI; U.uNight.value = m.night; U.uFog.value = m.fog;
   }
   bake(light) { this.cubeCam.update(this.r, this.skyScene); if (!light) return; const old = this.envRT; this.envRT = this.pmrem.fromCubemap(this.cube.texture); this.scene.environment = this.envRT.texture; old?.dispose(); }
@@ -197,7 +203,7 @@ export class Environment {
     if (own) { const y = own.y ?? (submerged ? Math.min(-1.9, focus.y || -1.9 - depth) : -1.9); this.hullY = own.y ?? y; put(6, own.x, own.z, Math.sin(own.h), -Math.cos(own.h)); put(7, own.len / 2 - 2, own.beam / 2, y, this.hidden ? 0 : 0.85); }
     const glow = 0.35 * m.wet.g * Math.exp(-m.day.g * z) + 0.65 * m.wet.b * Math.exp(-m.day.b * z); this.exposure = m.exposure * (1 - k) + k * Math.min(14, 0.41 * m.dim * Math.exp(-z / 100) / glow);   // the eye adapts, but deep water stays darker
     U.uFogCol.value.setRGB(m.wet.r * Math.exp(-m.day.r * z), m.wet.g * Math.exp(-m.day.g * z), m.wet.b * Math.exp(-m.day.b * z));
-    const fog = this.scene.fog; fog.color.copy(m.hor).multiplyScalar(0.92); fog.density = m.fog; this.scene.background = submerged ? U.uFogCol.value : fog.color; this.lip.visible = SEA[2] > 0.5 || !this.lived;
+    const fog = this.scene.fog; fog.color.copy(m.hor).multiplyScalar(0.92); fog.density = U.uFog.value = m.fog + 0.0008 * (this.rain || 0); this.scene.background = submerged ? U.uFogCol.value : fog.color; this.lip.visible = SEA[2] > 0.5 || !this.lived;
     // Loss of light with depth is worked out per pixel (sea/water.js), so the lamps here keep their strength of just under the surface
     this.sun.color.copy(m.sun); this.sun.intensity = m.sunI * (1 + 0.5 * k); this.scene.environmentIntensity = 0.95 - 0.8 * k; this.hemi.color.copy(m.wet); this.hemi.groundColor.copy(m.wet); this.hemi.groundColor.multiplyScalar(0.4); this.hemi.intensity = 7.5 * k;
     // The shadow picture moves in whole dots, so that edges stand still while you walk. On foot in the harbour it covers less, in finer dots.

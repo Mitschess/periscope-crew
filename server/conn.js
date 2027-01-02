@@ -3,18 +3,19 @@ import { hull } from '../shared/boats.js';
 import { clamp, wrap, wrap360, bearingTo, PERISCOPE_DEPTH, PERISCOPE_LIMIT } from '../shared/world.js';
 import { CREW_INFO } from '../shared/crew.js';
 import { CLASS } from '../shared/ships.js';
+import { ASHORE } from '../shared/harbour.js';
 export const CAPTAIN = 0;
 /** Whose work each post is, when a player has taken that sailor */
-const HOLDS = { helm: 1, ballast: 2, sonar: 3, weapons: 4, missile: 4 }, HEAD = { helm: 'Helm', ballast: 'Ballast', sonar: 'Sonar', weapons: 'Weapons', missile: 'Missile control' }, LAST = 60;
+const HOLDS = { helm: 1, ballast: 2, sonar: 3, weapons: 4, missile: 7 }, HEAD = { helm: 'Helm', ballast: 'Ballast', sonar: 'Sonar', weapons: 'Weapons', missile: 'Missile control' }, LAST = 60;
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d), deg = (h) => String(Math.round(wrap360(h) * 180 / Math.PI) % 360).padStart(3, '0');
 /** On which posts the captain may press which buttons */
-const AT = { class: 'sonar', silent: 'helm', blow: 'ballast', pump: 'ballast', ping: 'sonar', ready: 'weapons', wire: 'weapons', fire: 'weapons', lid: 'missile', missile: 'missile', code: 'missile', way: 'nav', wayset: 'nav', waydel: 'nav', clear: 'nav', decoy: 'helm' };
+const AT = { class: 'sonar', silent: 'helm', blow: 'ballast', snort: 'ballast', pump: 'ballast', ping: 'sonar', ready: 'weapons', wire: 'weapons', fire: 'weapons', lid: 'missile', missile: 'missile', code: 'missile', way: 'nav', wayset: 'nav', waydel: 'nav', clear: 'nav', decoy: 'weapons', kind: 'weapons', solve: 'missile', esm: 'nav', radar: 'nav' };
 
 export class Conn {
   constructor(game) { this.g = game; this.reset(); }
   reset() { this.on = false; this.h = null; this.rud = 0; this.say = new Map(); this.hand = 0; this.tasks = []; }
-  /** Is this sailor the captain, and inside the boat? */
-  may(p) { return p.color === CAPTAIN && !p.top && !p.deck && !p.swim && !p.lad && !(p.down > 0); }
+  /** Is this sailor the captain, and aboard? On the bridge and on deck he has a radio with him */
+  may(p) { return p.color === CAPTAIN && !(p.deck && p.x > ASHORE) && !p.swim && !p.lad && !(p.down > 0); }
   take() { const g = this.g; if (this.on) return; this.on = true; this.h = wrap360(g.sub.h); this.rud = 0; g.emit('conn', { on: true }); }
   drop() { if (!this.on) return; this.reset(); this.g.emit('conn', { on: false }); }
   /** An order is read out once, when the captain has stopped turning the knob. */
@@ -22,7 +23,7 @@ export class Conn {
 
   input(p, m) {
     const g = this.g, s = g.sub, no = (text) => g.emit('deny', { id: p.id, text }), a = m.a;
-    if (g.phase !== 'play') return; if (p.color !== CAPTAIN) return no(`Only the captain can do that. Change to ${CREW_INFO[CAPTAIN].name} first`); if (!this.may(p)) return no('The captain can only do that inside the boat');
+    if (g.phase !== 'play') return; if (p.color !== CAPTAIN) return no(`Only the captain can do that. Change to ${CREW_INFO[CAPTAIN].name} first`); if (!this.may(p)) return no('The captain can only do that aboard');
     if (a === 'course' || a === 'rudder' || a === 'speed' || a === 'depth') {
       if (g.harbour && !['sea', 'moored'].includes(g.harbour.k)) return no('The tugs have her now'); if (g.harbour?.k === 'moored' && a !== 'speed') return no('She is tied up. Ring for speed to cast off');
       this.take(); const man = this.holder(a === 'depth' ? 'ballast' : 'helm'); if (man) return this.ask(man, a, m);
@@ -33,7 +34,7 @@ export class Conn {
       return;
     }
     if (!Object.hasOwn(AT, a)) return;
-    if (a === 'blow' || a === 'silent') this.take(); const man = a === 'decoy' ? null : this.holder(AT[a]); if (man) return this.ask(man, a, m);
+    if (a === 'blow' || a === 'silent') this.take(); const man = a === 'decoy' || a === 'solve' || a === 'esm' || a === 'radar' ? null : this.holder(AT[a]); if (man) return this.ask(man, a, m);
     g.stationAction({ id: p.id, name: p.name, station: AT[a], input: {}, captain: true }, m);      // as if he stood there himself
   }
 
@@ -46,9 +47,9 @@ export class Conn {
   ask(p, a, m) {
     const g = this.g, s = g.sub, post = a === 'depth' ? 'ballast' : AT[a] || 'helm', name = (id) => { const c = g.contacts.get(id); return c?.cls ? CLASS[c.cls].name : c ? `the contact at ${deg(bearingTo(s.x, s.z, c.x, c.z))}` : 'no target, straight ahead'; }, i = m.tube | 0, n = m.i | 0;
     if (a === 'rudder' && !m.v) { this.tasks = this.tasks.filter((q) => q.a !== 'rudder'); if (!this.mid) return; }
-    this.mid = a === 'rudder' && !!m.v; const v = a === 'course' ? wrap360(num(m.v, s.h)) : a === 'speed' ? clamp(Math.round(num(m.v, 1)), 0, 5) : a === 'depth' ? Math.round(clamp(num(m.v), 0, hull.crush + 30)) : a === 'rudder' ? Math.sign(num(m.v)) : a === 'silent' ? !s.silent : a === 'pump' ? !s.pump : a === 'ready' ? !s.tb[clamp(i, 0, 3)].open : a === 'lid' ? !s.lidTo[clamp(n, 0, 3)] : a === 'wire' ? num(m.off) : null;
+    this.mid = a === 'rudder' && !!m.v; const v = a === 'course' ? wrap360(num(m.v, s.h)) : a === 'speed' ? clamp(Math.round(num(m.v, 1)), 0, 5) : a === 'depth' ? Math.round(clamp(num(m.v), 0, hull.crush + 30)) : a === 'rudder' ? Math.sign(num(m.v)) : a === 'silent' ? !s.silent : a === 'pump' ? !s.pump : a === 'ready' ? !s.tb[clamp(i, 0, 3)].open : a === 'lid' ? !s.lidTo[clamp(n, 0, 3)] : a === 'wire' ? (Number.isFinite(m.deep) ? Math.round(m.deep) : num(m.off)) : null;
     if ((a === 'fire' || a === 'ready' || a === 'wire') && !s.tb[i]) return; if (a === 'fire' && !s.tubes[i]) return g.emit('deny', { id: this.capt()?.id, text: `Tube ${i + 1} is empty` }); if (a === 'code' || a === 'class') return g.emit('deny', { id: this.capt()?.id, text: `${p.name} does that` });
-    const text = { course: () => `Come to course ${deg(v)}`, rudder: () => (v < 0 ? 'Left full rudder' : v > 0 ? 'Right full rudder' : 'Rudder amidships, steady as she goes'), speed: () => ['Back her down, astern', 'All stop', 'Ahead slow', 'Ahead half', 'Ahead full', 'Ahead flank'][v], depth: () => (v ? `Make your depth ${v} m` : 'Surface the boat'), silent: () => (v ? 'Rig for silent running' : 'Normal running again'), pump: () => (v ? 'Open the cabin drain' : 'Shut the cabin drain'), blow: () => 'Emergency blow!', ping: () => 'Send one ping', ready: () => (v ? `Flood tube ${i + 1}` : `Close tube ${i + 1}`), fire: () => `Fire tube ${i + 1} at ${name(m.target | 0)}`, wire: () => (m.target ? `Steer torpedo ${i + 1} onto ${name(m.target)}` : `Steer torpedo ${i + 1} to ${v < 0 ? 'the left' : 'the right'}`), lid: () => (v ? `Open missile tube ${n + 1}` : `Shut missile tube ${n + 1}`), missile: () => `Launch missile ${n + 1} at ${name(m.target | 0)}` }[a]?.(); if (!text) return;
+    const text = { course: () => `Come to course ${deg(v)}`, rudder: () => (v < 0 ? 'Left full rudder' : v > 0 ? 'Right full rudder' : 'Rudder amidships, steady as she goes'), speed: () => ['Back her down, astern', 'All stop', 'Ahead slow', 'Ahead half', 'Ahead full', 'Ahead flank'][v], depth: () => (v ? `Make your depth ${v} m` : 'Surface the boat'), silent: () => (v ? 'Rig for silent running' : 'Normal running again'), pump: () => (v ? 'Open the cabin drain' : 'Shut the cabin drain'), blow: () => 'Emergency blow!', ping: () => 'Send one ping', ready: () => (v ? `Flood tube ${i + 1}` : `Close tube ${i + 1}`), fire: () => `Fire tube ${i + 1} at ${name(m.target | 0)}`, wire: () => (m.target ? `Steer torpedo ${i + 1} onto ${name(m.target)}` : Number.isFinite(m.deep) ? `Torpedo ${i + 1}, depth ${v} m` : `Steer torpedo ${i + 1} to ${v < 0 ? 'the left' : 'the right'}`), lid: () => (v ? `Open missile tube ${n + 1}` : `Shut missile tube ${n + 1}`), missile: () => `Launch missile ${n + 1} at ${name(m.target | 0)}` }[a]?.(); if (!text) return;
     const key = a + (['fire', 'ready', 'wire'].includes(a) ? i : ['lid', 'missile'].includes(a) ? n : ''), old = this.tasks.find((q) => q.key === key); this.tasks = this.tasks.filter((q) => q.key !== key).slice(-4); const q = { m, id: old && g.time - old.at < 1.5 ? old.id : g.nextId++, to: p.id, post, a, key, v, i, n, target: m.target | 0, text, at: g.time, was: { ping: s.ping, missiles: s.missiles, off: g.torps.find((o) => o.wire && o.tube === i)?.off } }; this.tasks.push(q); q.told = false;
   }
   capt() { return this.g.humans.find((q) => q.color === CAPTAIN); }
@@ -56,7 +57,7 @@ export class Conn {
   met(q) {
     const g = this.g, s = g.sub, w = g.torps.find((o) => o.wire && o.tube === q.i); switch (q.a) {
       case 'course': return Math.abs(wrap(q.v - s.h)) < 0.07; case 'rudder': return q.v ? s.rudder * q.v > 0.6 : Math.abs(s.rudder) < 0.15; case 'speed': return s.throttle === q.v; case 'depth': return Math.abs(s.want - q.v) < 1.5; case 'silent': return s.silent === q.v; case 'pump': return s.pump === q.v; case 'blow': return s.blow > 0;
-      case 'ping': return s.ping > q.was.ping; case 'ready': return !!s.tb[q.i].open === q.v; case 'fire': return !!s.tb[q.i].shot || !s.tubes[q.i]; case 'wire': return !w || (q.target ? w.tgt === q.target : (w.off - q.was.off) * Math.sign(q.v - q.was.off || q.v) > 0.02); case 'lid': return !!s.lidTo[q.n] === q.v; case 'missile': return s.missiles < q.was.missiles; } return true;
+      case 'ping': return s.ping > q.was.ping; case 'ready': return !!s.tb[q.i].open === q.v; case 'fire': return !!s.tb[q.i].shot || !s.tubes[q.i]; case 'wire': return !w || (q.target ? w.tgt === q.target : Number.isFinite(q.m.deep) ? Math.abs((w.dep ?? -9) - q.m.deep) < 1 : (w.off - q.was.off) * Math.sign(q.v - q.was.off || q.v) > 0.02); case 'lid': return !!s.lidTo[q.n] === q.v; case 'missile': return s.missiles < q.was.missiles; } return true;
   }
   stepTasks() {
     const g = this.g, again = []; if (!this.tasks.length) return; this.tasks = this.tasks.filter((q) => {
@@ -81,11 +82,11 @@ export class Conn {
 export function swap(g, p, color) {
   const no = (text) => g.emit('deny', { id: p.id, text }), to = Number.isInteger(color) && CREW_INFO[color]; if (!to || !g.crew || g.phase !== 'play' || color === p.color) return;
   const man = [...g.players.values()].find((q) => q.color === color); if (!man) return; if (!man.ai) return no(`${man.name} plays ${to.name}. Ask them to change first`);
-  if (man.down > 0) return no(`${to.name} has passed out`); if (p.down > 0) return no('You have passed out. Wait until you wake up'); if (p.lad || p.swim) return no(p.swim ? 'Get out of the water first' : 'Get off the ladder first'); if (p.swapT > g.time) return;
-  g.harbour?.drop(p); const old = p.color, keep = (q) => ({ x: q.x, y: q.y, z: q.z, yaw: q.yaw, pitch: q.pitch, top: q.top, deck: q.deck, station: q.station, seat: q.seat, hp: q.hp }), mine = keep(p), his = keep(man);
+  if (man.dead) return no(`${to.name} is dead`); if (man.down > 0) return no(`${to.name} has passed out`); if (man.station === 'pilot' || man.station === 'mate') return g.mystic.swap(p, man); if (p.station === 'pilot' || p.station === 'mate') { if (g.mystic.out) return no('You are needed in the Mystic. Bring her back first'); g.mystic.leave(p); } if (p.lad || p.swim) return no(p.swim ? 'Get out of the water first' : 'Get off the ladder first'); if (p.swapT > g.time) return;
+  g.harbour?.drop(p); const old = p.color, keep = (q) => ({ x: q.x, y: q.y, z: q.z, yaw: q.yaw, pitch: q.pitch, top: q.top, deck: q.deck, station: q.station, seat: q.seat, hp: q.hp, down: q.down, dead: q.dead, mask: q.mask, choke: q.choke, rest: q.rest }), mine = keep(p), his = keep(man);
   g.players.delete(man.id); g.spawnPlayer(p); Object.assign(p, his, { color, swapT: g.time + 0.8 });
   const q = { id: -1 - old, name: CREW_INFO[old].name, color: old, ai: true }; g.spawnPlayer(q); g.players.set(q.id, q);
-  if (mine.top || mine.deck) { g.players.delete(q.id); g.crew.add(old); } else Object.assign(q, mine, { deck: false, top: false });       // the computer's men stay inside the boat
+  if ((mine.top || mine.deck) && !mine.dead) { g.players.delete(q.id); g.crew.add(old); } else Object.assign(q, mine, { deck: false, top: false });       // the computer's men stay inside the boat
   for (const h of g.players.values()) if (h.ai) h.job = null; g.crew.t = 0;
   g.emit('swap', { id: p.id, color, old }); g.log(`${p.name} is now ${to.name}, ${to.job.toLowerCase()}`, 'good');
 }

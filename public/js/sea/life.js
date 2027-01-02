@@ -1,12 +1,13 @@
 // What you see around the boat under water: drifting plankton, a real sea floor with ripples, rocks and plants, and shoals of fish.
 import * as THREE from 'three';
-import { groundHeight } from '/shared/world.js';
+import { BASE, PORTS, groundHeight } from '/shared/world.js';
 import { rnd, noise, mergeGeometries } from '../kit.js';
 import { SEA, seaUniforms, seaCore, seaFrag } from './water.js';
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n', G = 128, CELL = 2.4, HALF = G * CELL / 2 - 4;
 const wrapTo = 'vec2 wrapTo(vec2 p,vec2 c,float s){ return p+floor((c-p)/s+.5)*s; }';
 const ground = `uniform highp sampler2D uGH; uniform vec2 uOrg; float gh(ivec2 i){ return texelFetch(uGH,ivec2(mod(vec2(i),${G}.)),0).r; }
-  float floorAt(vec2 p){ vec2 q=clamp(p/${CELL},uOrg,uOrg+${G - 2}.),f=fract(q); ivec2 i=ivec2(floor(q)); return mix(mix(gh(i),gh(i+ivec2(1,0)),f.x),mix(gh(i+ivec2(0,1)),gh(i+ivec2(1,1)),f.x),f.y); }`;
+  float floorAt(vec2 p){ vec2 q=clamp(p/${CELL},uOrg,uOrg+${G - 2}.),f=fract(q); ivec2 i=ivec2(floor(q)); return mix(mix(gh(i),gh(i+ivec2(1,0)),f.x),mix(gh(i+ivec2(0,1)),gh(i+ivec2(1,1)),f.x),f.y); }
+  float wild(vec2 p){ float w=1.; ${Object.values(PORTS).map((P) => `{ vec2 q=p-vec2(${P.x.toFixed(2)},${P.z.toFixed(2)}); if(dot(q,q)<180000.){ float x=q.x*(${P.c.toFixed(5)})+q.y*(${P.n.toFixed(5)}), z=abs(-q.x*(${P.n.toFixed(5)})+q.y*(${P.c.toFixed(5)})-${BASE.mid}.); w*=1.-smoothstep(${BASE.x0}.,-215.,x)*(1.-smoothstep(292.,${BASE.half}.,z)); } }`).join(' ')} return w; }`;
 const shade = `uniform vec3 uSunC; uniform sampler2D uWav; vec3 lightAt(vec3 W,vec3 n){ vec3 L=uSea[4].xyz; return uSunC*max(dot(n,L),0.)*seaSun(W)*seaShade(W,.06)*.318+uSea[3].rgb*(1.1+.9*n.y)*(.35+.65*seaShade(W,.5)); }`;
 
 export class SeaLife {
@@ -51,7 +52,7 @@ export class SeaLife {
     const r = rnd(17), make = (n, size, w, hgt, seg, blades, lo, hi, tall) => {
       const pos = [], idx = []; for (let b = 0; b < blades; b++) for (let i = 0; i <= seg; i++) for (const s of [-1, 1]) { pos.push(s, i / seg, b); if (i < seg && s < 0) { const q = pos.length / 3 - 1; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([r(), r(), r(), 0.55 + r() * 0.45], i * 4); g.setAttribute('k', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-      const m = this.mesh(g, this.U, `${ground}${wrapTo}${seaCore} uniform sampler2D uWav; attribute vec4 k; varying vec3 W; varying vec3 v; void main(){ vec2 o=wrapTo(k.xy*${size}.,seaCam.xz,${size}.); float h=floorAt(o), grow=smoothstep(.3,.55,textureLod(uWav,o/53.,2.).a+.15*k.z)*smoothstep(${hi}.,${hi}.-3.,h)*smoothstep(${lo}.,${lo}.+6.,h)*smoothstep(${size / 2}.,${(size * 0.36).toFixed(1)},length(o-seaCam.xz))*smoothstep(${w > 0.1 ? '3.5,9.' : '.5,2.'},distance(vec3(o.x,min(seaCam.y,h+${hgt.toFixed(1)}),o.y),seaCam)), b=position.z, y=position.y, H=min(${hgt.toFixed(2)}*k.w,-h*${tall})*grow*(.72+.28*sin(b*7.+k.z*30.)), a=b*2.39996+k.z*6.28;
+      const m = this.mesh(g, this.U, `${ground}${wrapTo}${seaCore} uniform sampler2D uWav; attribute vec4 k; varying vec3 W; varying vec3 v; void main(){ vec2 o=wrapTo(k.xy*${size}.,seaCam.xz,${size}.); float h=floorAt(o), grow=smoothstep(.3,.55,textureLod(uWav,o/53.,2.).a+.15*k.z)*smoothstep(${hi}.,${hi}.-3.,h)*smoothstep(${lo}.,${lo}.+6.,h)*smoothstep(${size / 2}.,${(size * 0.36).toFixed(1)},length(o-seaCam.xz))*wild(o)*smoothstep(${w > 0.1 ? '3.5,9.' : '.5,2.'},distance(vec3(o.x,min(seaCam.y,h+${hgt.toFixed(1)}),o.y),seaCam)), b=position.z, y=position.y, H=min(${hgt.toFixed(2)}*k.w,-h*${tall})*grow*(.72+.28*sin(b*7.+k.z*30.)), a=b*2.39996+k.z*6.28;
           vec2 f=vec2(cos(a),sin(a)), root=o+f*${(w * 1.3).toFixed(3)}, sway=vec2(.86,.51)*(sin(seaT*.62+dot(o,vec2(.045,.03))-y*1.7)*.10+.05)+f*(.05+.03*sin(seaT*1.1+b*3.+k.z*50.+y*3.)); vec2 q=root+sway*H*y*(.4+y); float wv=sin(y*${(hgt * 1.5).toFixed(1)}+b*2.+seaT*.7)*.4;
           vec2 ac=vec2(-f.y,f.x); ac=normalize(ac+f*wv); float wid=${w}*(.35+.65*sin(min(y*3.,1.)*1.57))*smoothstep(1.02,.8,y); q+=ac*position.x*wid; W=vec3(q.x,h+H*y*(1.-.06*dot(sway,sway)*20.),q.y); v=vec3(position.x,y,k.z); gl_Position=projectionMatrix*viewMatrix*vec4(W,1.); if(grow<.05) gl_Position=vec4(0.,0.,-2.,1.); }`,
         `${seaCore}${seaFrag}${shade} varying vec3 W; varying vec3 v; void main(){ vec3 a=mix(vec3(.022,.026,.008),${tall === 0.8 ? 'vec3(.105,.078,.018)' : 'vec3(.042,.075,.02)'},v.y*.8+.2*v.z); a*=.75+.5*abs(v.x)-.3*smoothstep(.15,.0,abs(v.x)); gl_FragColor=vec4(seaFog(a*lightAt(W,vec3(.3,.9,.2))*(.35+.75*v.y)*1.5,W,vec3(0.),0.),1.); ${OUT} }`, { side: THREE.DoubleSide }); m.visible = false; return m; };

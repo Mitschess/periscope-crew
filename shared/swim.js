@@ -1,7 +1,7 @@
 // The water around the boat: where a swimmer can be, and where you get out again. Places are in the boat's own frame, like everything in harbour.js.
 import { SUB_REST, FLOOR_Y } from './world.js';
 import { QUAY, GANGWAY } from './harbour.js';
-import { hull, halfAt } from './boats.js';
+import { hull, halfAt, walkAt } from './boats.js';
 
 export const SEA = -(SUB_REST + FLOOR_Y);      // the calm surface, seen from a boat that lies on top
 export const FLOAT = 1.42;                     // a swimmer at the surface: feet this far under it, eyes just above
@@ -26,5 +26,5 @@ export function swimAt(x, z, y, moored) {
 export function overEdge(x, z, px, moored) {
   if (moored && z > GANGWAY.z0 - 0.3 && z < GANGWAY.z1 + 0.3 && x > 1.4) return false;
   if (px > (hull.walk + QUAY[0]) / 2) return moored && x < QUAY[0] + 0.27;
-  return Math.abs(x) > hull.walk && z > hull.walk0 && z < hull.walk1;
+  const w = z > hull.walk0 && z < hull.walk1 ? walkAt(z) : 99; return Math.abs(x) > w && (w > hull.walk - 0.01 || Math.abs(x) - Math.abs(px) > 0.01);
 }

@@ -1,7 +1,7 @@
 // The shore close by. The coasts are far too long to build at once: squares of detailed ground with trees and boulders
 // are made when the camera comes near, a little at a time, and thrown away when it is far off.
 import * as THREE from 'three';
-import { toPort } from '/shared/harbour.js';
+import { BASE, baseAt } from '/shared/world.js';
 import { shoreAt, coldAt, EDGE } from '/shared/coast.js';
 import { rnd, noise } from './kit.js';
 
@@ -20,8 +20,8 @@ export class Land {
     const g = new THREE.BufferGeometry(); g.setIndex(this.index); for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', uv, 2]]) g.setAttribute(k, new THREE.BufferAttribute(a, s));
     const T = { x: x0 + SIZE / 2, z: z0 + SIZE / 2, group: new THREE.Group() }, m = new THREE.Mesh(g, this.ground); m.receiveShadow = true; T.group.position.set(x0, 0, z0); T.group.add(m); T.geo = g;
     const r = rnd(9 + Math.abs(i * 71 + j * 937)), trees = [], stones = [], height = (x, z) => { const a = Math.min(SEG - 0.001, (x - x0) / h), b = Math.min(SEG - 0.001, (z - z0) / h), p = a | 0, q = b | 0, u = a - p, w = b - q; return (at(p, q) * (1 - u) + at(p + 1, q) * u) * (1 - w) + (at(p, q + 1) * (1 - u) + at(p + 1, q + 1) * u) * w; };
-    for (let k = 0; k < TREES; k++) { const x = x0 + r() * SIZE, z = z0 + r() * SIZE, y = height(x, z), [hx, hz] = toPort(x, z); if (y > 4.5 && y < 75 - coldAt(x, z) * 90 && !(hx > -5 && hx < 62 && Math.abs(hz - 8) < 78) && noise(x / 26 + 900, z / 26 + 900, 4096, 9) > 0.47) trees.push([x - x0, y - 0.5, z - z0]); }
-    for (let k = 0; k < STONES * 4 && stones.length < STONES; k++) { const x = x0 + r() * SIZE, z = z0 + r() * SIZE, y = height(x, z), [hx, hz] = toPort(x, z); if (y > -5 && y < 7 && !(hx > -110 && hx < 70 && Math.abs(hz - 8) < 76)) stones.push([x - x0, y, z - z0]); }
+    for (let k = 0; k < TREES; k++) { const x = x0 + r() * SIZE, z = z0 + r() * SIZE, y = height(x, z), q = baseAt(x, z); if (y > 4.5 && y < 75 - coldAt(x, z) * 90 && !(q && q[1] > -5 && q[1] < 160 && Math.abs(q[2] - BASE.mid) < 272) && noise(x / 26 + 900, z / 26 + 900, 4096, 9) > 0.47) trees.push([x - x0, y - 0.5, z - z0]); }
+    for (let k = 0; k < STONES * 4 && stones.length < STONES; k++) { const x = x0 + r() * SIZE, z = z0 + r() * SIZE, y = height(x, z), q = baseAt(x, z); if (y > -5 && y < 7 && !(q && q[1] > -225 && q[1] < 165 && Math.abs(q[2] - BASE.mid) < 280)) stones.push([x - x0, y, z - z0]); }
     const o = new THREE.Object3D(), many = ([geo, mat], L, put) => { if (!L.length) return null; const q = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((s, k) => { o.position.set(...s); put(); o.updateMatrix(); q.setMatrixAt(k, o.matrix); }); q.computeBoundingSphere(); T.group.add(q); return q; };
     T.trees = many(this.tree, trees, () => { o.rotation.set(0, r() * 6, 0); const k = 0.55 + r() * 0.85; o.scale.set(k * (0.85 + r() * 0.3), k, k); }); T.stones = many(this.stone, stones, () => { o.rotation.set(r() * 3, r() * 3, r() * 3); o.scale.set(1 + r() * 4, 0.8 + r() * 2.6, 1 + r() * 4); });
     if (this.burnt && T.trees && Math.hypot(T.x - this.burnt.x, T.z - this.burnt.z) < 420) T.trees.visible = false, T.ash = true; this.scene.add(T.group); this.tiles.set(this.key(i, j), T);

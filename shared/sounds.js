@@ -7,7 +7,7 @@ export const at = (f) => Math.log(f / F0) / Math.log(F1 / F0);    // place on th
 export const freq = (u) => F0 * Math.pow(F1 / F0, u);
 /** The book: every class of ship (shared/ships.js) and the whales. group: which part of the book */
 export const SOUNDS = [
-  ...CLASSES.map((c) => ({ ...c, group: { cargo: 'Merchant', tanker: 'Merchant', destroyer: 'Warship', hunter: 'Submarine' }[c.type], label: c.nation ? `${c.name} (${c.role === 'Attack submarine' ? 'attack' : c.role === 'Missile submarine' ? 'missiles' : c.role === 'Cruise missile submarine' ? 'cruise' : c.role === 'Diesel submarine' ? 'diesel' : c.role.toLowerCase()})` : c.name })),
+  ...CLASSES.map((c) => ({ ...c, group: c.rare ? 'Warship' : { cargo: 'Merchant', tanker: 'Merchant', destroyer: 'Warship', hunter: 'Submarine' }[c.type], label: c.nation ? `${c.name} (${c.role === 'Attack submarine' ? 'attack' : c.role === 'Missile submarine' ? 'missiles' : c.role === 'Cruise missile submarine' ? 'cruise' : c.role === 'Diesel submarine' ? 'diesel' : c.role.toLowerCase()})` : c.name })),
   { k: 'humpback', name: 'Humpback whale', label: 'Humpback whale', group: 'Whale', tip: 'Song that slides up and down, 120 to 900 Hz', whale: 1 },
   { k: 'sperm', name: 'Sperm whale', label: 'Sperm whale', group: 'Whale', tip: 'Clicks, two in a second, mostly above 400 Hz', whale: 1 },
   { k: 'blue', name: 'Blue whale', label: 'Blue whale', group: 'Whale', tip: 'One very deep note near 17 Hz, long, then silence', whale: 1 },

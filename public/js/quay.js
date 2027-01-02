@@ -22,7 +22,7 @@ export function shorePower() {
 /** A painted text on a flat plate. flat: lies on the ground */
 export function text(t, w, h, o = {}) { const key = t + w + h + JSON.stringify(o); let m = plates.get(key); if (!m) { m = new THREE.MeshStandardMaterial({ map: sign(t, { w: 1024, h: Math.round(1024 * h / w), font: `700 ${Math.round(620 * h / w)}px "Barlow Condensed"`, border: false, ...o }), roughness: 0.8 }); plates.set(key, m); } const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.receiveShadow = true; return q; }
 /** Sheet of ribbed steel from u0 to u1 and y0 to y1. Runs along z (facing -x) or along x (facing z). */
-function ribbed(u0, u1, y0, y1, { pitch = 0.28, deep = 0.036, axis = 'z', face = -1 } = {}) {
+export function ribbed(u0, u1, y0, y1, { pitch = 0.28, deep = 0.036, axis = 'z', face = -1 } = {}) {
   const P = [], n = Math.max(1, Math.round((u1 - u0) / pitch)), p = (u1 - u0) / n; for (let i = 0; i < n; i++) for (const [a, d] of [[0, 0], [0.3, 0], [0.5, 1], [0.8, 1]]) P.push([u0 + (i + a) * p, d * deep]); P.push([u1, 0]); const pos = [], put = (u, y, d) => (axis === 'z' ? pos.push(face * d, y, u) : pos.push(u, y, face * d)), flip = (axis === 'z') === (face < 0);
   for (let i = 0; i < P.length - 1; i++) { const [a, d] = P[i], [b, e] = P[i + 1], A = () => put(a, y0, d), B = () => put(b, y0, e), C = () => put(b, y1, e), D = () => put(a, y1, d); if (flip) { A(); B(); C(); A(); C(); D(); } else { A(); C(); B(); A(); D(); C(); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); return g;
 }

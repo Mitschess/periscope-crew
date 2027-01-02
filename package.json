@@ -1,6 +1,6 @@
 {
   "name": "periscope-crew",
-  "version": "7.2.0",
+  "version": "8.0.0",
   "private": true,
   "type": "module",
   "description": "Co-op multiplayer submarine game",
@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/barlow-condensed": "6.0.2",
     "@fontsource/saira-stencil-one": "6.0.1",
+    "peerjs": "1.5.5",
     "three": "0.186.1",
     "ws": "8.23.4"
   }

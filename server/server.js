@@ -8,6 +8,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game } from './sim.js';
+import { tick } from './warp.js';
+import { FleetGame } from './fleet.js';
+import { isWarship } from '../shared/fleet.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let PORT = Number(process.env.PORT) || 3000;
@@ -20,6 +23,7 @@ const MOUNTS = [
   ['/shared/', 'shared'],
   ['/lib/three/addons/', 'node_modules/three/examples/jsm'],
   ['/lib/three/', 'node_modules/three/build'],
+  ['/lib/peerjs/', 'node_modules/peerjs/dist'],
   ['/fonts/', 'node_modules/@fontsource'],
   ['/', 'public'],
 ];
@@ -92,7 +96,7 @@ wss.on('connection', (ws) => {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'look') {        // who is aboard, before choosing a sailor
       const r = rooms.get(String(m.room ?? '').toUpperCase().slice(0, 4));
-      return say(r ? { t: 'crew', room: r.code, taken: r.game.humans.map((p) => ({ color: p.color, name: p.name })) } : { t: 'error', text: `No boat with code ${String(m.room ?? '').slice(0, 4)}` });
+      return say(r ? { t: 'crew', room: r.code, n: r.game.fleet ? 6 : 8, side: r.game.side, taken: r.game.humans.map((p) => ({ color: p.color, name: p.name })) } : { t: 'error', text: `No boat with code ${String(m.room ?? '').slice(0, 4)}` });
     }
     if (m.t === 'join') {
       if (room) return;
@@ -100,7 +104,7 @@ wss.on('connection', (ws) => {
       let code = String(m.room ?? '').toUpperCase().slice(0, 4);
       if (!code) {
         if (rooms.size >= MAX_ROOMS) return say({ t: 'error', text: 'The server is full' });
-        code = newCode(); rooms.set(code, { code, game: new Game({ crew: true, train: m.train === true, home: true, boat: String(m.boat ?? ''), from: m.train === true ? 1 : m.from | 0 }), clients: new Map(), tick: 0, empty: 0 });
+        code = newCode(); const boat = String(m.boat ?? ''), from = m.train === true ? 1 : m.from | 0; rooms.set(code, { code, game: isWarship(boat) ? new FleetGame({ boat, from }) : new Game({ crew: true, train: m.train === true, home: true, boat, from }), clients: new Map(), tick: 0, empty: 0 });
       }
       const r = rooms.get(code);
       if (!r) return say({ t: 'error', text: `No boat with code ${code}` });
@@ -129,9 +133,9 @@ setInterval(() => {
     for (const r of rooms.values()) {
       if (!r.clients.size) { r.empty += 1 / TICK; if (r.empty > 90) rooms.delete(r.code); continue; }   // kept a while so a dropped crew can return
       r.empty = 0;
-      try { r.game.step(1 / TICK); } catch (e) { console.error(`Room ${r.code}:`, e); }
+      try { tick(r.game, 1 / TICK); } catch (e) { console.error(`Room ${r.code}:`, e); }
       if (++r.tick % SEND_EVERY) continue;
-      const snap = r.game.snapshot(); snap.ev = r.game.drain();
+      const snap = r.game.snapshot(); snap.now = Math.round(r.game.now * 1000) / 1000; snap.warp = r.game.warp > 1 ? r.game.warp : undefined; snap.ev = r.game.drain();
       const text = JSON.stringify(snap);
       for (const ws of r.clients.values()) if (ws.readyState === 1 && ws.bufferedAmount < 262144) ws.send(text);
     }

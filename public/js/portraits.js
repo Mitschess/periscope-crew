@@ -22,6 +22,9 @@ export function portrait(r, model, w = 560) {
   g.putImageData(im, 0, 0); return c;
 }
 /** All the weapons on the panel */
+const flat = (m) => { if (m.userData.flame) m.userData.flame.removeFromParent(); return m; };
+/** The missile alone, large, for the screen of the missile console */
+export const missilePortrait = (r) => portrait(r, flat(buildMissile()), 760);
 export function weaponPortraits(r) {
-  const flat = (m) => { if (m.userData.flame) m.userData.flame.removeFromParent(); return m; }; const out = { wire: portrait(r, buildTorpedo(0)), homing: portrait(r, buildTorpedo(1)), missile: portrait(r, flat(buildMissile())), decoy: portrait(r, buildDecoy()) }; return out;
+  const out = { wire: portrait(r, buildTorpedo(0)), homing: portrait(r, buildTorpedo(1)), missile: portrait(r, flat(buildMissile())), decoy: portrait(r, buildDecoy()) }; return out;
 }

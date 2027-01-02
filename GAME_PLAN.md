@@ -185,3 +185,19 @@ Sources: torpedo tubes (Wikipedia, Naval Undersea Museum, US patent 5208422), sh
 **At a post** the head turns 30 degrees to every side.
 
 **Boats.** Seawolf, Kilo, Akula and Typhoon, chosen in the barracks. Patrol 7 needs the Typhoon.
+
+## Version 8: two navies
+
+**Sides.** First the navy, American or Russian, then the boat: ten submarines and fifteen warships. Bases, uniforms, flags and enemies follow the side.
+
+**Warships.** `server/fleet.js` runs them, `public/js/fleet` draws them. They guard convoys and a carrier group. Guns, launchers, close-in guns and launcher lids move when they work, funnels smoke, and doors lead out on deck.
+
+**Orders.** One mission, then harbour: an officer hands over the next folder. After the eighth patrol new ones keep coming. Time can run 2, 4 or 8 times faster while nobody is near.
+
+**The Mystic.** A rescue submarine for two, lined up by hand.
+
+**Weather.** `shared/sky.js` turns clear, cloud, rain and storm by itself. Rain shortens the view, a storm raises the sea. A storm patrol stays rough, a training trip stays calm.
+
+**Mines and masts.** Mined waters show on the chart once we are close. Radar and ESM masts come up only at periscope depth.
+
+**Over the internet.** `public/js/online.js`: PeerJS introduces the two computers, then they talk directly. The host's page passes the lines on to its own server, which only lets a guest onto the boat with that code. It can be switched off in the settings.

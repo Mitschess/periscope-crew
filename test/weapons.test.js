@@ -41,3 +41,16 @@ test('warships shoot at a missile with their gatling guns and sometimes bring it
   const a = play({ type: 'destroyer', cls: 'kirov', hp: 260, mode: 'hunt' }), b = play({}); assert.equal(a.fire, 24); assert.ok(a.shot >= 9 && a.shot <= 21, `shot ${a.shot}`); assert.equal(a.hit + a.shot, 24); assert.deepEqual(b, { hit: 24, shot: 0, fire: 0 });
   assert.ok(CLASSES.filter((c) => c.guns).every((c) => c.type === 'destroyer' && c.guns[0] > 0 && c.guns[0] < 1));
 });
+
+test('a blast close by rattles the boat; several of them open a seam', () => {
+  const { g } = range(40, {}, 900); g.etorps = []; g.calm = false; const n = g.hazards.length, s = g.sub, ev = []; const emit = g.emit.bind(g); g.emit = (k, d) => { ev.push([k, d]); emit(k, d); };
+  g.rattle(s.x + 400, s.y, s.z); assert.equal(ev.length, 0);                        // far away: nothing
+  g.rattle(s.x + 45, s.y, s.z); assert.ok(ev.some(([k, d]) => k === 'near' && d.v > 0.3 && d.v < 0.72)); assert.equal(g.hazards.length, n);
+  for (let i = 0; i < 4; i++) g.rattle(s.x + 45, s.y, s.z); assert.ok(g.hazards.some((h) => h.type === 'leak'));
+});
+
+test('a torpedo on its wire goes up and down by hand', () => {
+  const { g } = range(5, {}, 600); g.shoot(0, 0, 0); const t = g.torps[0], p = g.players.get(1); p.station = 'weapons'; run(g, 2);
+  g.input(1, { t: 'act', a: 'wire', tube: 0, deep: 30 }); run(g, 8); assert.ok(Math.abs(t.y + 30) < 1, `at ${t.y}`); assert.equal(t.off, 0);
+  g.input(1, { t: 'act', a: 'wire', tube: 0, deep: 10 }); run(g, 6); assert.ok(Math.abs(t.y + 10) < 1, `at ${t.y}`);
+});

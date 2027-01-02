@@ -33,6 +33,9 @@ const LOOK = {
     float a=f3(p*.03), b=f3(p*.2+8.); c*=.8+.38*a; c=mix(c,c*1.22+.008,edge*.8); c*=mix(.34,1.,smoothstep(.05,.9,ao)); c*=1.-hole*.42; c=mix(c,alt*(.75+.4*a)*mix(.4,1.,ao),tint); float s=smoothstep(.57,.72,f3(p*.018+17.)+(b-.5)*.28); c=mix(c,c*vec3(.42,.38,.34),s*.62);` },
   hair: { rough: 0.5, metal: 0, bump: 'n3(p*vec3(1.1,.16,1.1))*.3', body: `float a=n3(p*vec3(.9,.1,.9)),b=f3(p*.1); c*=.6+.75*a*b+.35*edge; c*=mix(.25,1.,smoothstep(.05,.85,ao)); c*=1.-hole*.5;` },
 };
+// green camouflage: small square spots in four tones, and the striped shirt of Russian sailors
+LOOK.camo = { ...LOOK.cloth, body: `{ vec3 q=floor(p/9.)*9.; float m=n3(q*.017+3.)*.62+n3(q*.05+11.)*.38, l=n3(q*.021+27.)*.6+n3(q*.07+5.)*.4; if(m>.57) c*=vec3(.52,.58,.5); else if(m<.41) c*=vec3(1.62,1.42,1.3); if(l>.66) c=vec3(.028,.03,.024); }` + LOOK.cloth.body };
+LOOK.tel = { ...LOOK.cloth, body: 'c=mix(c,vec3(.018,.05,.16),smoothstep(.46,.5,abs(fract(p.y/17.)-.5)*2.));' + LOOK.cloth.body };
 LOOK.glass = { rough: 0.06, metal: 0.1, bump: '0.', body: 'c*=mix(.4,1.,ao);' };
 LOOK.iron = { rough: 0.62, metal: 0.55, bump: 'n3(p*.3)*.5+n3(p*.8)*.25', body: `
     float a=f3(p*.02), b=f3(p*.07+5.), d=f3(p*.28+2.); c*=.55+.8*a; float fleck=smoothstep(.58,.74,f3(p*.11+12.)); c=mix(c,vec3(.3,.31,.32),fleck*.22); c=mix(c,vec3(.42,.42,.41),edge*smoothstep(.42,.6,b)*.75);
@@ -71,7 +74,7 @@ function geometry(name) {
 /** Put a sculpted model together. colors = { part: colour }; part names may be 'look' or 'look:name' */
 export function sculpt(name, colors = {}, { cast = true, mirror = false, far = name.startsWith('head') ? 3.2 : 2.4 } = {}) {
   if (far > 0 && INDEX[name + '~']) { const l = new THREE.LOD(), o = { cast, mirror: false, far: -1 }; l.addLevel(sculpt(name, colors, o), 0); l.addLevel(sculpt(name + '~', colors, o), far, 0.05); l.addLevel(sculpt(name + '^', colors, o), far * 2.6, 0.05); if (mirror) l.scale.x = -1; return l; }
-  const out = new THREE.Group(); for (const [mat, g] of geometry(name)) { const m = new THREE.Mesh(g, worn(mat.split(':')[0], colors[mat] || TINTS[mat] || colors[mat.split(':')[0]] || TINTS[mat.split(':')[0]] || '#ffffff', 1000, colors.alt)); m.castShadow = false; m.receiveShadow = true; m.name = mat; out.add(m); } if (cast) { const m = out.children[0]; m.castShadow = true; m.userData.shade = shade(name.replace(/[~^]$/, '')); } if (mirror) out.scale.x = -1; return out;
+  const out = new THREE.Group(); for (const [mat, g] of geometry(name)) { const m = new THREE.Mesh(g, worn(colors.looks?.[mat] ?? colors.looks?.[mat.split(':')[0] === 'cloth' && !mat.includes(':') ? 'cloth' : ''] ?? mat.split(':')[0], colors[mat] || TINTS[mat] || colors[mat.split(':')[0]] || TINTS[mat.split(':')[0]] || '#ffffff', 1000, colors.alt)); m.castShadow = false; m.receiveShadow = true; m.name = mat; out.add(m); } if (cast) { const m = out.children[0]; m.castShadow = true; m.userData.shade = shade(name.replace(/[~^]$/, '')); } if (mirror) out.scale.x = -1; return out;
 }
 /** The same model in many places, in one go. name with ~ or ^ for a lighter version. matrices: where they stand */
 export function many(name, colors, matrices) {

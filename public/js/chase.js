@@ -26,7 +26,7 @@ export class Chase {
   /** Every frame. Returns true when this is what the player sees */
   update(s, dt, may) {
     const live = this.list(s); this.seen ??= new Map(); for (const o of live) { const k = o.k + o.id, q = this.seen.get(k); if (!q) this.seen.set(k, { age: 0, run: 0, x: o.q.x, y: o.q.y, z: o.q.z }); else { q.age += dt; q.run += Math.hypot(o.q.x - q.x, o.q.y - q.y, o.q.z - q.z); Object.assign(q, { x: o.q.x, y: o.q.y, z: o.q.z }); } } for (const k of this.seen.keys()) if (!live.some((o) => o.k + o.id === k)) this.seen.delete(k);
-    const chip = may && !this.on && live.length > 0; this.chip.hidden = !chip; if (chip) put(this.chip.lastElementChild, `Watch the ${NAME[live.at(-1).k].toLowerCase()}`);
+    const chip = may && !this.on && live.length > 0 && !document.body.classList.contains('console'); this.chip.hidden = !chip; if (chip) put(this.chip.lastElementChild, `Watch the ${NAME[live.at(-1).k].toLowerCase()}`);
     if (!this.on) return false; if (!may) { this.leave(); return false; }
     let A = this.at; const now = live.find((o) => o.id === A.id && o.k === A.k);
     if (now) { A.q = now.q; Object.assign(A, { age: this.seen.get(A.k + A.id).age, run: this.seen.get(A.k + A.id).run }); } else A.end ||= 0.001;
@@ -34,7 +34,7 @@ export class Chase {
     const q = A.q, e = (v) => 1 - Math.exp(-dt * v), to = A.to && !now ? A.to : null; if (to) this.p.lerp(to, e(7)); else this.p.set(q.x, q.y, q.z);
     if (!to) this.base += wrap(q.h - this.base) * e(3.2); const want = to ? (A.deep ? 40 : AFTER[A.k]) : FAR[A.k]; this.far += (want - this.far) * e(to ? 2.2 : 4); this.lift += ((to && !A.deep ? 1 : 0) - this.lift) * e(2.5); this.shake = Math.max(0, this.shake - dt * 0.8);
     document.body.classList.add('cam2'); const H = this.hud; H.hidden = false; put(H.children[0], NAME[A.k] + (A.k === 'torp' ? ` ${q.t + 1}` : '')); put(H.children[1], A.say && !now ? A.say : A.end ? 'Lost' : `${Math.round(A.run / 10) * 10} m`);
-    const tg = s.contacts.find((c) => c.id === q.tg); put(H.children[2], A.end || A.k !== 'torp' ? (A.k === 'mis' && !A.end ? (q.y < 2 ? 'Coming up from the tube' : s.ships.some((o) => o.gun === q.id) ? 'They are shooting at it' : `Height ${Math.round(q.y)} m`) : '') : q.on === 2 ? 'It goes for a decoy' : q.k ? (q.on ? 'Homing by itself' : 'Listening ahead') : q.w ? (q.s > 0.35 ? 'The wire is tight' : tg ? 'On the wire' : 'On the wire, no target') : 'The wire broke'); const keys = K.say(this.help(q)); if (this.keys !== keys) H.children[3].innerHTML = this.keys = keys; H.dataset.bad = (q.on === 2 || (A.k === 'torp' && !q.k && (!q.w || q.s > 0.35)) || (A.k === 'mis' && s.ships.some((o) => o.gun === q.id))) && !A.end ? 1 : 0; return true;
+    const tg = s.contacts.find((c) => c.id === q.tg); put(H.children[2], A.end || A.k !== 'torp' ? (A.k === 'mis' && !A.end ? (q.y < 2 ? 'Coming up from the tube' : s.ships.some((o) => o.gun === q.id) ? 'They are shooting at it' : `Height ${Math.round(q.y)} m`) : '') : q.on === 2 ? 'It goes for a decoy' : q.k ? (q.on ? 'Homing by itself' : 'Listening ahead') : q.w ? (q.s > 0.35 ? 'The wire is tight' : `${tg ? 'On the wire' : 'On the wire, no target'}, depth ${Math.round(-q.y)} m`) : 'The wire broke'); const keys = K.say(this.help(q)); if (this.keys !== keys) H.children[3].innerHTML = this.keys = keys; H.dataset.bad = (q.on === 2 || (A.k === 'torp' && !q.k && (!q.w || q.s > 0.35)) || (A.k === 'mis' && s.ships.some((o) => o.gun === q.id))) && !A.end ? 1 : 0; return true;
   }
   /** Puts the camera where it belongs */
   pose(C, time) {

@@ -1,14 +1,14 @@
 """Records the crew. Needs: pip install edge-tts, and ffmpeg. Run from the project folder: python tools/make-voices.py
 Every line becomes a short clip; all clips go into public/sound/voice.bin, with voice.json saying where each one starts."""
-import asyncio, json, os, subprocess, sys, tempfile, hashlib
+import asyncio, json, os, re, subprocess, sys, tempfile, hashlib
 import edge_tts
 
 # Everybody has the deep, dry sonar voice. Small steps in pitch and speed make eleven men out of it.
 E = 'en-US-EricNeural'
 CAST = {  # role: voice, speed, pitch
-    'co': (E, '+10%', '-13Hz'), 'sonar': (E, '+20%', '-2Hz'), 'weps': (E, '+21%', '-8Hz'),
-    'pilot': (E, '+15%', '-10Hz'), 'xo': (E, '+19%', '-6Hz'), 'torp': (E, '+17%', '-15Hz'),
-    'eng': (E, '+13%', '-11Hz'), 'hand': (E, '+22%', '-5Hz'), 'hand2': (E, '+20%', '-12Hz'), 'hand3': (E, '+24%', '+1Hz'), 'hand4': (E, '+16%', '-9Hz'),
+    'co': (E, '+6%', '-6Hz'), 'sonar': (E, '+13%', '+0Hz'), 'weps': (E, '+14%', '-3Hz'),      # lower than this the voice starts to creak
+    'pilot': (E, '+9%', '-5Hz'), 'xo': (E, '+12%', '-2Hz'), 'torp': (E, '+10%', '-7Hz'),
+    'eng': (E, '+8%', '-4Hz'), 'hand': (E, '+15%', '+2Hz'), 'hand2': (E, '+12%', '-6Hz'), 'hand3': (E, '+16%', '+5Hz'), 'hand4': (E, '+10%', '-1Hz'),
 }
 D = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner']
 say = lambda n, w=3: ' '.join(D[int(c)] for c in str(n).zfill(w))
@@ -79,18 +79,22 @@ for name, lines in (('calm', CHAT), ('fight', FIGHT), ('hurt', HURT)):
     for i, t in enumerate(lines): L[f'{name}/{i}'] = (VO[(i * 3 + len(name)) % len(VO)], t)
 
 RAW = os.path.join(tempfile.gettempdir(), 'periscope-voices'); os.makedirs(RAW, exist_ok=True)
-FILTER = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,highpass=f=110,acompressor=threshold=-22dB:ratio=5:attack=4:release=90:makeup=3,loudnorm=I=-17:TP=-2:LRA=7,aresample=24000'
+FILTER = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,highpass=f=75,equalizer=f=3300:t=q:w=1.1:g=-2.5,acompressor=threshold=-20dB:ratio=2:attack=18:release=220:knee=6:makeup=1'      # slow and gentle: a fast compressor makes a deep voice hoarse
+async def level(base):
+    """One fixed gain for the whole line, so that loud and soft words keep their shape"""
+    p = await asyncio.create_subprocess_exec('ffmpeg', '-hide_banner', '-i', base + '.mp3', '-af', FILTER + ',volumedetect', '-f', 'null', '-', stderr=asyncio.subprocess.PIPE); e = (await p.communicate())[1].decode(errors='ignore')
+    m = re.search(r'mean_volume: (-?[\d.]+)', e); return round(max(-12, min(18, -19 - float(m[1]))), 1) if m else 0
 async def one(sem, key, val):
     role, text = val if isinstance(val, tuple) else (key.split('/')[0], val)
     voice, rate, pitch = CAST[role]
     if key.startswith(('fight', 'hurt')) or 'cheer' in key or text.endswith('!'): rate = f'+{int(rate[1:-1]) + 8}%'; pitch = f'{int(pitch[:-2]) + 5:+d}Hz'
-    base = os.path.join(RAW, hashlib.md5(f'{voice}{rate}{pitch}{text}'.encode()).hexdigest()); out = base + '.out.mp3'
+    base = os.path.join(RAW, hashlib.md5(f'{voice}{rate}{pitch}{text}'.encode()).hexdigest()); out = base + '.soft.mp3'
     async with sem:
         for a in range(6):
             if os.path.exists(out) and os.path.getsize(out) > 300: break
             try:
                 await asyncio.wait_for(edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, volume='+0%').save(base + '.mp3'), 25)
-                p = await asyncio.create_subprocess_exec('ffmpeg', '-y', '-loglevel', 'error', '-i', base + '.mp3', '-af', FILTER, '-ac', '1', '-b:a', '40k', '-write_xing', '0', '-map_metadata', '-1', out); await p.wait()
+                p = await asyncio.create_subprocess_exec('ffmpeg', '-y', '-loglevel', 'error', '-i', base + '.mp3', '-af', f'{FILTER},volume={await level(base)}dB,alimiter=limit=0.8:attack=8:release=120:level=false', '-ac', '1', '-ar', '24000', '-b:a', '64k', '-write_xing', '0', '-map_metadata', '-1', out); await p.wait()
             except Exception as e:
                 if a == 5: print('FAILED', key, type(e).__name__, e)
                 await asyncio.sleep(1 + a * 2)

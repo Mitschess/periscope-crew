@@ -3,7 +3,7 @@
 // the mains hum at 60 Hz on American ships and 50 Hz on Russian ones, gas turbines whine, diesels knock, big slow screws beat low.
 import { SHIP_TYPES } from './world.js';
 /** Gatling guns against missiles: how often a ship shoots one down, and where they stand: [x to either side, height, 0 at the bow to 1 at the stern] */
-const GUNS = { burke: [0.35, [0, 12.7, 0.781]], tico: [0.5, [4.6, 10.6, 0.475]], perry: [0.3, [0, 11.8, 0.775]], udaloy: [0.4, [4.6, 9, 0.6], [4.6, 9, 0.625]], sovremenny: [0.45, [4.2, 9.3, 0.425], [4.3, 9.1, 0.655]], slava: [0.5, [3.6, 9.8, 0.535], [2.1, 9.6, 0.212]], kirov: [0.65, [7, 11, 0.225], [5.6, 12, 0.64], [5.6, 12, 0.715]], gorshkov: [0.4, [3.3, 10.6, 0.72]], stereg: [0.35, [0, 8.4, 0.228], [2.6, 9.2, 0.72]], tarantul: [0.3, [2, 4.2, 0.8]] };
+const GUNS = { burke: [0.35, [0, 12.7, 0.781]], tico: [0.5, [4.6, 10.6, 0.475]], perry: [0.3, [0, 11.8, 0.775]], spruance: [0.4, [3.4, 10.4, 0.42], [-3.4, 10.4, 0.66]], freedom: [0.3, [0, 9.4, 0.71]], independence: [0.3, [0, 10.6, 0.62]], udaloy: [0.4, [4.6, 9, 0.6], [4.6, 9, 0.625]], sovremenny: [0.45, [4.2, 9.3, 0.425], [4.3, 9.1, 0.655]], slava: [0.5, [3.6, 9.8, 0.535], [2.1, 9.6, 0.212]], kirov: [0.65, [7, 11, 0.225], [5.6, 12, 0.64], [5.6, 12, 0.715]], gorshkov: [0.4, [3.3, 10.6, 0.72]], stereg: [0.35, [0, 8.4, 0.228], [2.6, 9.2, 0.72]], tarantul: [0.3, [2, 4.2, 0.8]] };
 /** lines: [Hz, height, 1 when it goes up and down with the speed]. rush: [height, Hz where it is strongest, width]. beat: blade beats per second, blades: how many blades */
 export const CLASSES = [
   // ---- merchants
@@ -18,6 +18,9 @@ export const CLASSES = [
   { k: 'zumwalt', type: 'destroyer', role: 'Destroyer', nation: 'US', name: 'Zumwalt', len: 131, beam: 17.3, hp: 150, tons: 15700, noise: 430, tip: 'Electric drive: 60, 120, 240, 480 Hz and hardly any rush', beat: 9, blades: 5, lines: [[9, 0.24, 1], [60, 0.78, 0], [120, 0.7, 0], [240, 0.6, 0], [480, 0.5, 0]], rush: [0.2, 420, 0.24] },
   { k: 'tico', type: 'destroyer', role: 'Cruiser', nation: 'US', name: 'Ticonderoga', len: 122, beam: 12, hp: 150, tons: 9800, tip: 'Whine at 300 and 600 Hz, and 60 Hz very strong', beat: 13, blades: 5, lines: [[13, 0.66, 1], [26, 0.5, 1], [60, 0.88, 0], [300, 0.84, 0], [600, 0.72, 0]], rush: [0.46, 420, 0.24] },
   { k: 'perry', type: 'destroyer', role: 'Frigate', nation: 'US', name: 'Oliver Perry', len: 97, beam: 9.7, hp: 95, tons: 4200, tip: 'One screw: single tall line at 11 Hz. Whine at 175 Hz', beat: 11, blades: 5, lines: [[11, 0.96, 1], [22, 0.5, 1], [60, 0.45, 0], [175, 0.86, 0], [350, 0.5, 0]], rush: [0.4, 320, 0.22] },
+  { k: 'spruance', type: 'destroyer', role: 'Destroyer', nation: 'US', name: 'Spruance', len: 121, beam: 11.8, hp: 120, tons: 9100, tip: 'Four turbines: 190 and 380 Hz, weaker at 760. Mains at 60', beat: 12, blades: 5, lines: [[12, 0.5, 1], [24, 0.36, 1], [60, 0.62, 0], [190, 0.9, 0], [380, 0.78, 0], [760, 0.4, 0]], rush: [0.4, 440, 0.24] },
+  { k: 'freedom', type: 'destroyer', role: 'Littoral combat ship', nation: 'US', name: 'Freedom', len: 81, beam: 12.3, hp: 80, speed: 13, tons: 3400, tip: 'Water jets: no beat at all. Hiss at 900 Hz, whine at 340', beat: 20, blades: 6, lines: [[60, 0.5, 0], [340, 0.9, 0], [680, 0.5, 0]], rush: [0.6, 900, 0.2] },
+  { k: 'independence', type: 'destroyer', role: 'Littoral combat ship', nation: 'US', name: 'Independence', len: 89, beam: 22, hp: 80, speed: 12.5, tons: 3100, tip: 'Water jets on three hulls: hiss at 650 Hz, diesels at 40 and 80', beat: 20, blades: 6, lines: [[40, 0.7, 0], [80, 0.62, 0], [60, 0.4, 0], [270, 0.8, 0]], rush: [0.54, 650, 0.22] },
   { k: 'udaloy', type: 'destroyer', role: 'Destroyer', nation: 'RU', name: 'Udaloy', len: 114, beam: 13.5, hp: 125, tons: 7500, tip: 'Mains at 50. Whine at 200, 400 and 800 Hz', beat: 12, blades: 4, lines: [[12, 0.6, 1], [24, 0.44, 1], [50, 0.62, 0], [200, 0.92, 0], [400, 0.74, 0], [800, 0.56, 0]], rush: [0.48, 380, 0.24] },
   { k: 'sovremenny', type: 'destroyer', role: 'Destroyer', nation: 'RU', name: 'Sovremenny', len: 110, beam: 12.4, hp: 130, tons: 8000, noise: 620, tip: 'Steam: loud beat at 16 and 32 Hz, hiss above 700 Hz', beat: 16, blades: 4, lines: [[16, 0.92, 1], [32, 0.84, 1], [48, 0.5, 1], [100, 0.5, 0]], rush: [0.62, 1100, 0.14] },
   { k: 'slava', type: 'destroyer', role: 'Cruiser', nation: 'RU', name: 'Slava', len: 131, beam: 14.7, hp: 180, tons: 11500, noise: 620, tip: 'Mains at 50 and 100, three whines close together near 280', beat: 10.5, blades: 5, lines: [[10.5, 0.8, 1], [21, 0.62, 1], [50, 0.82, 0], [100, 0.56, 0], [250, 0.72, 0], [285, 0.88, 0], [325, 0.72, 0]], rush: [0.48, 330, 0.24] },
@@ -26,6 +29,10 @@ export const CLASSES = [
   { k: 'krivak', type: 'destroyer', role: 'Frigate', nation: 'RU', name: 'Krivak', len: 86, beam: 10, hp: 90, tons: 3600, tip: 'Two screws: pair at 15 and 18 Hz. Whine at 520 Hz', beat: 15, blades: 4, lines: [[15, 0.82, 1], [18, 0.8, 1], [50, 0.4, 0], [520, 0.92, 0], [1040, 0.6, 0]], rush: [0.42, 560, 0.2] },
   { k: 'stereg', type: 'destroyer', role: 'Corvette', nation: 'RU', name: 'Steregushchiy', len: 74, beam: 9.6, hp: 75, tons: 2200, noise: 480, tip: 'Four diesels: comb at 25, 50, 75, 100, 125 and 150 Hz', beat: 17, blades: 5, lines: [[25, 0.7, 0], [50, 0.9, 0], [75, 0.74, 0], [100, 0.8, 0], [125, 0.56, 0], [150, 0.44, 0]], rush: [0.34, 300, 0.2] },
   { k: 'tarantul', type: 'destroyer', role: 'Missile boat', nation: 'RU', name: 'Tarantul', len: 40, beam: 7.3, hp: 45, speed: 14.5, tons: 490, noise: 520, tip: 'Small and wild: fast beat at 26 Hz, scream at 1300 Hz', beat: 26, blades: 3, lines: [[26, 0.84, 1], [52, 0.6, 1], [650, 0.7, 0], [1300, 0.94, 0]], rush: [0.56, 900, 0.18] },
+  // ---- aircraft carriers: the big prize of the later patrols
+  { k: 'ford', type: 'tanker', rare: true, role: 'Aircraft carrier', nation: 'US', name: 'Gerald R. Ford', len: 235, beam: 31, hp: 200, speed: 5.6, tons: 100000, noise: 620, tip: 'Four screws: a wide hump under 60 Hz, lines at 60, 180 and 440', beat: 12, blades: 5, lines: [[12, 0.98, 1], [24, 0.9, 1], [60, 0.84, 0], [180, 0.7, 0], [440, 0.58, 0]], rush: [0.5, 60, 0.12] },
+  { k: 'nimitz', type: 'tanker', rare: true, role: 'Aircraft carrier', nation: 'US', name: 'Nimitz', len: 233, beam: 31, hp: 200, speed: 5.6, tons: 100000, noise: 660, tip: 'Four screws and steam: hump under 60 Hz, lines at 60, 240 and 720', beat: 11.4, blades: 5, lines: [[11.4, 1, 1], [22.8, 0.92, 1], [60, 0.88, 0], [240, 0.74, 0], [720, 0.5, 0]], rush: [0.54, 60, 0.12] },
+  { k: 'kuznetsov', type: 'tanker', rare: true, role: 'Aircraft carrier', nation: 'RU', name: 'Admiral Kuznetsov', len: 214, beam: 29, hp: 185, speed: 5.2, tons: 58000, noise: 720, tip: 'Steam, loud: hump under 50 Hz, lines at 50, 150 and 900', beat: 10.6, blades: 5, lines: [[10.6, 1, 1], [21.2, 0.94, 1], [50, 0.9, 0], [150, 0.76, 0], [900, 0.6, 0]], rush: [0.6, 50, 0.12] },
   // ---- submarines
   { k: 'losangeles', type: 'hunter', role: 'Attack submarine', nation: 'US', name: 'Los Angeles', len: 77, beam: 7.1, hp: 100, tons: 6900, tip: 'Thin lines at 60, 120 and 180 Hz', beat: 2.4, blades: 7, lines: [[60, 0.58, 0], [120, 0.46, 0], [180, 0.34, 0], [310, 0.26, 0]], rush: [0.08, 120, 0.2] },
   { k: 'virginia', type: 'hunter', role: 'Attack submarine', nation: 'US', name: 'Virginia', len: 80, beam: 7.3, hp: 100, tons: 7900, noise: 190, tip: 'Almost nothing. One faint line at 60 and one at 420 Hz', beat: 2, blades: 9, lines: [[60, 0.34, 0], [420, 0.3, 0]], rush: [0.05, 200, 0.2] },
@@ -45,9 +52,14 @@ export const classOf = (o) => CLASS[o.cls] || CLASS[FIRST[o.type]];
 export const title = (c) => (c.role ? `${c.role} ${c.name}` : c.name);
 
 // Who shows up when: the guards get heavier with every patrol
-const GUARDS = [null, ['perry', 'krivak', 'stereg'], ['krivak', 'perry', 'tarantul'], ['burke', 'udaloy', 'gorshkov', 'sovremenny'], ['udaloy'], ['tico', 'gorshkov', 'slava', 'burke'], ['kirov', 'zumwalt', 'slava', 'sovremenny', 'tico'], ['gorshkov', 'udaloy', 'krivak', 'slava']];
-const HUNTERS = [null, null, null, null, ['kilo', 'victor', 'losangeles', 'alfa', 'akula', 'oscar'], null, ['akula', 'virginia', 'typhoon', 'oscar', 'ohio']];
-/** Picks a class for a new ship. n: a number that differs from ship to ship, salt: differs from game to game */
-export function pickClass(type, patrol, n, salt = 0) {
-  const L = type === 'destroyer' ? GUARDS[patrol] : type === 'hunter' ? HUNTERS[patrol] : null, all = CLASSES.filter((c) => c.type === type).map((c) => c.k), q = L?.length ? L : all; return q[(n + salt) % q.length];
+const GUARDS = {
+  RU: [null, ['krivak', 'stereg'], ['krivak', 'tarantul', 'stereg'], ['udaloy', 'gorshkov', 'sovremenny'], ['udaloy'], ['gorshkov', 'slava', 'udaloy'], ['kirov', 'slava', 'sovremenny'], ['gorshkov', 'udaloy', 'krivak', 'slava']],
+  US: [null, ['perry', 'freedom'], ['perry', 'independence', 'freedom'], ['burke', 'spruance', 'perry'], ['burke'], ['tico', 'spruance', 'burke'], ['zumwalt', 'tico', 'burke'], ['burke', 'spruance', 'tico', 'perry']],
+};
+const HUNTERS = { RU: [null, null, null, null, ['kilo', 'victor', 'alfa', 'akula', 'oscar'], null, ['akula', 'typhoon', 'oscar']], US: [null, null, null, null, ['losangeles', 'virginia'], null, ['virginia', 'losangeles', 'ohio']] };
+/** The aircraft carrier of a navy */
+export const flatTop = (n, foe) => (foe === 'RU' ? 'kuznetsov' : ['nimitz', 'ford'][n % 2]);
+/** Picks a class for a new ship. n: a number that differs from ship to ship, salt: differs from game to game, foe: whose navy she belongs to */
+export function pickClass(type, patrol, n, salt = 0, foe = 'RU') {
+  const L = type === 'destroyer' ? GUARDS[foe][patrol] : type === 'hunter' ? HUNTERS[foe][patrol] : null, all = CLASSES.filter((c) => c.type === type && !c.rare && (!c.nation || c.nation === foe)).map((c) => c.k), q = L?.length ? L : all; return q[(n + salt) % q.length];
 }

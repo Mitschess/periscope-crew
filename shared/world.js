@@ -11,6 +11,13 @@ export const wrap360 = (a) => ((a % TAU) + TAU) % TAU;
 export const bearingTo = (ax, az, bx, bz) => Math.atan2(bx - ax, -(bz - az));
 export const fwd = (h) => ({ x: Math.sin(h), z: -Math.cos(h) });
 export const turnToward = (h, want, step) => h + clamp(wrap(want - h), -step, step);
+/** Turns something heavy: she needs `lag` seconds to start the turn and eases out of it, and a slow ship answers her rudder badly. q.yaw is how fast she turns now. */
+export const swing = (q, want, rate, dt, lag = 3) => {
+  const now = q.yaw || 0, e0 = wrap(want - q.h), e = Math.abs(e0) > 2.6 && now * e0 < 0 ? e0 + Math.sign(now) * Math.PI * 2 : e0, top = rate * clamp(Math.abs(q.speed ?? 5) / 5, 0.4, 1), acc = rate / lag * dt;
+  q.yaw = now + clamp(clamp(e / lag * 0.85, -top, top) - now, -acc, acc); q.h = wrap360(q.h + q.yaw * dt);
+};
+/** 0 far away, 1 close by, and everything between: so nobody flips from one course to another at a line in the water */
+export const nearness = (d, far, close) => { const k = clamp((far - d) / (far - close), 0, 1); return k * k * (3 - 2 * k); };
 
 // ---------- world ----------
 export const WORLD_R = 4200;
@@ -23,19 +30,39 @@ export const PERISCOPE_LIMIT = 14;
 export const FIRE_LIMIT = 30;
 export const CRUSH_DEPTH = 100;
 export const MAX_DEPTH = 130;
-export const PATROLS = 7;
+export const PATROLS = 8;
 
 export const ISLANDS = ISLES;
 
-// The home berth, on the side of the first island that looks out to sea. h: the way the moored boat points; the quay is on her right.
-export const PORT = { h: Math.PI * 2 - 0.6311, x: ISLANDS[0].x - 0.8074 * 134, z: ISLANDS[0].z + 0.59 * 134 };
-const PC = Math.cos(PORT.h), PS = Math.sin(PORT.h), ramp = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// The naval bases, each on the side of its headland that looks out to sea. h: the way the moored boat points; the quay is on her right. (dx, dz): from the headland to the sea
+const port = (id, side, name, land, isle, dx, dz, r, l = Math.hypot(dx, dz), o = ISLANDS.find((q) => q.name === isle)) => ({ id, side, name, land, h: wrap360(Math.atan2(-dz, -dx)), x: o.x + dx / l * r, z: o.z + dz / l * r, c: -dx / l, n: -dz / l });
+/** The first two are home: a game begins there, and their id is the name of the navy */
+export const PORTS = Object.fromEntries([
+  port('US', 'US', 'Holy Loch', 'Scotland', 'Scotland', -0.8074, 0.59, 134), port('RU', 'RU', 'Severomorsk', 'Kola', 'Kola', 0.1736, -0.9848, 146),
+  port('keflavik', 'US', 'Keflavik', 'Iceland', 'Keflavik', -1, 0.01, 140), port('bergen', 'US', 'Haakonsvern', 'Norway', 'Bergen', -0.84, -0.54, 140), port('tromso', 'US', 'Olavsvern', 'Norway', 'Tromso', -0.77, -0.63, 140),
+  port('belushya', 'RU', 'Belushya Guba', 'Novaya Zemlya', 'Belushya', -0.82, 0.57, 140), port('barentsburg', 'RU', 'Barentsburg', 'Spitsbergen', 'Barentsburg', -0.87, 0.49, 140), port('nagurskoye', 'RU', 'Nagurskoye', 'Franz Josef Land', 'Nagurskoye', -1, -0.09, 140),
+].map((p) => [p.id, p]));
+export const portsOf = (side) => Object.values(PORTS).filter((p) => p.side === side);
+/** The harbour of the crew whose turn it is: like `hull`, call usePort first when there are several games */
+export const PORT = { ...PORTS.US };
+export const usePort = (id) => { if (PORT.id !== id) Object.assign(PORT, PORTS[id] ?? PORTS.US); return PORT; };
+const ramp = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** How much room the base takes, in the frame of the moored boat: from the sea side, to the hills, half its length along the shore and the middle of that */
+export const BASE = { x0: -240, x1: 200, half: 320, mid: 8 };
+/** Long piers on both sides of the fairway: [from x, to x, from z, to z] */
+export const PIERS = [[-172, 12, -146, -132], [-172, 12, -236, -222], [-172, 12, 148, 162], [-172, 12, 238, 252]];
+/** In which base lies (x, z)? [port, x, z there] or null */
+export function baseAt(x, z, more = 0) { for (const k in PORTS) { const P = PORTS[k], a = x - P.x, b = z - P.z; if (a * a + b * b > 180000 + more * 1600) continue; const lx = a * P.c + b * P.n, lz = -a * P.n + b * P.c; if (lx > BASE.x0 - more && lx < BASE.x1 && Math.abs(lz - BASE.mid) < BASE.half + more) return [P, lx, lz]; } return null; }
 /** Dredged water in front of the quay, level ground behind it. */
 function harbourGround(x, z, y) {
-  const a = x - PORT.x, b = z - PORT.z, lx = a * PC + b * PS, lz = Math.abs(-a * PS + b * PC - 8); if (lx < -110 || lx > 85 || lz > 104) return y;
-  if (lx < 11) return lerp(y, Math.min(y, -17), ramp(-110, -80, lx) * (1 - ramp(74, 104, lz)));
-  return lerp(y, 1.9, (1 - ramp(50, 85, lx)) * (1 - ramp(64, 92, lz)));
+  const q = baseAt(x, z); if (!q) return y; const lx = q[1], lz = Math.abs(q[2] - BASE.mid);
+  if (lx < 11) return lerp(y, Math.min(y, -17), ramp(BASE.x0, -205, lx) * (1 - ramp(276, BASE.half, lz)));
+  return lerp(y, 1.9, (1 - ramp(140, BASE.x1, lx)) * (1 - ramp(262, 314, lz)));
 }
+/** Piers with ships on both sides, as if they were land: nobody may sail there. */
+export const moored = (x, z, more = 0) => { const q = baseAt(x, z, more); return !!q && q[1] > (q[2] < -200 + more ? -236 : -196) - more && Math.abs(q[2] - BASE.mid) > 104 - more; };
+/** What a keel can hit: the sea floor, or the piers of a base */
+export const bottomAt = (x, z) => (moored(x, z) ? 3 : groundHeight(x, z));
 
 const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x, z) => {
@@ -115,7 +142,7 @@ export const SAIL = { z0: -6.2, z1: 4.2, w: 1.25 };
 /** Outline of the sail, seen from above. u = 0 at the front edge; t = 0 at the foot .. 1 at the top; a runs once around it. Gives [x, z]. */
 const sailHalf = (u) => 0.99 * Math.pow(Math.sin(Math.PI * Math.pow(clamp(u, 0, 1), 0.62)), 0.62) * (1 - 0.16 * u);
 export const sailAt = (t, a, inset = 0) => { const s = a < 0.5 ? 1 : -1, q = a < 0.5 ? a * 2 : 2 - a * 2, u = q * q * (3 - 2 * q) * 0.55 + q * 0.45, foot = Math.pow(clamp(1 - t * 2.1, 0, 1), 2.6), lead = SAIL.z0 - 3.4 * foot + inset, tail = SAIL.z1 + 0.5 * foot - inset; return [s * Math.max(0.012, sailHalf(u) * (1 + foot * 0.28) - inset * (u > 0.015 && u < 0.985 ? 1 : 0.2)), lerp(lead, tail, u)]; };
-export const BRIDGE = { z0: -3.7, z1: -2.3, w: 0.48 };
+export const BRIDGE = { z0: -4.35, z1: -2.3, w: 0.48, hole: -2.64 };   // hole: middle of the hatch in its floor
 export const LADDER = { x: 1.72, z: 0.95 };
 
 // Solid furniture: [x0, x1, z0, z1, height]
@@ -130,7 +157,7 @@ export const SOLIDS = [
   [-2.3, -1.0, 14.6, 16.2, 1.2], [1.0, 2.3, 14.6, 16.2, 1.2],         // gears and shafts
   [-2.3, -1.88, -3.1, -1.25, 1.9], [1.88, 2.3, -3.1, -1.9, 1.9], [-2.3, -1.92, -9.85, -8.85, 1.9],   // equipment racks
   [-1.56, -1.2, -7.24, -6.94, 1.1], [1.2, 1.56, -7.24, -6.94, 1.1], [-1.1, -0.84, -4.78, -4.42, 1.1], [0.84, 1.1, -4.78, -4.42, 1.1],   // chairs
-  [-2.3, -0.64, 16.2, 17, 2.5], [0.64, 2.3, 16.2, 17, 2.5],           // manoeuvring panel, with the way aft through its middle
+  [-2.3, -0.64, 16.2, 17, 2.5], [0.64, 2.3, 16.2, 17, 2.5],           // maneuvering panel, with the way aft through its middle
   [1.45, 2.3, 17.25, 19.85, 1.3], [0.84, 1.1, 18.37, 18.73, 1.1], [-2.3, -1.88, 17.2, 18.25, 1.9],   // missile console, chair, guidance rack
   [-2.3, -0.9, 20.2, 23.1, 2.5], [0.9, 2.3, 20.2, 23.1, 2.5],         // the four launch tubes
   [-2.3, -0.86, -15.3, -10.0, 1.5], [0.86, 2.3, -15.3, -10.0, 1.5],   // torpedo racks and loading trays
@@ -146,7 +173,7 @@ export const STATIONS = {
   missile: { name: 'Missile control', x: 1.8, y: 1.2, z: 18.55, seat: [0.98, 1.62, 18.55], look: [1.9, 1.27, 18.55] },
   periscope: { name: 'Periscope', x: 0, y: 1.5, z: -2.3, seat: [0, 1.62, -1.75], look: [0, 1.58, -2.4] },
   nav: { name: 'Nav chart', x: -1.4, y: 1.0, z: 0.05, seat: [-0.62, 1.95, 0.05], look: [-1.42, 0.95, 0.05] },
-  lookout: { name: 'Binoculars', x: 0, y: BRIDGE_Y + 1.25, z: -3.6, seat: [0, BRIDGE_Y + 1.66, -3.2], look: [0, BRIDGE_Y + 1.6, -9], top: true },
+  lookout: { name: 'Binoculars', x: 0, y: BRIDGE_Y + 1.25, z: -4.25, seat: [0, BRIDGE_Y + 1.66, -3.85], look: [0, BRIDGE_Y + 1.6, -9], top: true },
 };
 
 // Places to sit down and rest. The console chairs belong to their station, so one person at a time has both.
@@ -179,6 +206,10 @@ export const CELLS = [[-1.5, 20.85], [1.5, 20.85], [-1.5, 22.45], [1.5, 22.45]].
 export const MISSILE_DEPTH = 45, CELL_TIME = 3.2;   // deepest launch in metres, and how long a lid takes to open
 
 // Things you use by standing near them
+// Air: below `faint` nobody stays awake, after `die` seconds on the floor he is dead. pipe: how deep the snorkel still reaches. keep: compressed air the masks may not touch, for an emergency blow
+export const AIR = { faint: 9, die: 55, pipe: PERISCOPE_DEPTH + 1.5, candle: 24, burn: 45, candles: 3, keep: 12 };
+/** Boxes with breathing masks on the walls, and the rack with the oxygen candles */
+export const MASKS = [{ x: 2.1, y: 1.7, z: -9.43 }, { x: -2.1, y: 1.4, z: 2.72 }, { x: 2.1, y: 1.66, z: 8.84 }], CANDLE = { x: -2.1, y: 1.5, z: -10.34 };
 export const SPOTS = {
   coffee: { x: 1.3, y: 1.15, z: 6.9 },
   pump: { x: 1.55, y: 0.9, z: 9.6 },

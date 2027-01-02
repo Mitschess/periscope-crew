@@ -15,7 +15,7 @@ test('two players share one boat', async () => {
   await until(() => b.s.players.find((p) => p.name === 'Ana').st === 'helm' && a.s.players.find((p) => p.name === 'Budi').st === 'ballast', 'each sees the other at a station');
   a.send({ t: 'act', a: 'up' }); b.send({ t: 'act', a: 'preset', v: 1 }); await until(() => a.ev.some((e) => e.e === 'order') && b.s.port.k !== 'moored' && b.ev.some((e) => e.e === 'castoff'), 'both controls work the same boat'); assert.ok(Math.abs(a.s.sub.x - b.s.sub.x) < 5);
   a.send({ t: 'chat', text: 'dive dive' }); await until(() => b.ev.some((e) => e.e === 'chat' && e.text === 'dive dive'), 'chat arrives');
-  b.ws.close(); await until(() => real(a).length === 1 && a.s.players.length === 6, 'leaving is noticed and a sailor takes the post'); a.ws.close();
+  b.ws.close(); await until(() => real(a).length === 1 && a.s.players.length === 8, 'leaving is noticed and a sailor takes the post'); a.ws.close();
 });
 test('a wrong code, a full boat and junk are handled', async () => {
   const x = client('Lost', 'ZZZZ'); await until(() => x.err, 'wrong code'); const h = client('Host'); await until(() => h.hi, 'host'); const more = []; for (let i = 0; i < 5; i++) { const c = client('C' + i, h.hi.room); await until(() => c.hi, 'crew'); more.push(c); }
@@ -23,7 +23,7 @@ test('a wrong code, a full boat and junk are handled', async () => {
 });
 test('a friend looks at the crew and picks a sailor', async () => {
   const a = client('Ana'); await until(() => a.s, 'host'); const w = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); let crew; w.on('message', (d, bin) => { if (bin) return; const m = JSON.parse(d); if (m.t === 'crew') crew = m; }); await new Promise((r) => w.once('open', r)); w.send(JSON.stringify({ t: 'look', room: a.hi.room })); await until(() => crew, 'crew list'); assert.equal(crew.taken.length, 1); assert.equal(crew.taken[0].name, 'Ana');
-  const like = a.s.players.find((p) => p.ai).color; w.on('message', () => {}); w.send(JSON.stringify({ t: 'join', name: 'Budi', room: a.hi.room, color: like })); await until(() => real(a).length === 2, 'friend joins'); const budi = real(a).find((p) => p.name === 'Budi'); assert.equal(budi.color, like); assert.equal(a.s.players.filter((p) => p.color === like).length, 1); assert.equal(a.s.players.length, 6); w.close(); a.ws.close();
+  const like = a.s.players.find((p) => p.ai).color; w.on('message', () => {}); w.send(JSON.stringify({ t: 'join', name: 'Budi', room: a.hi.room, color: like })); await until(() => real(a).length === 2, 'friend joins'); const budi = real(a).find((p) => p.name === 'Budi'); assert.equal(budi.color, like); assert.equal(a.s.players.filter((p) => p.color === like).length, 1); assert.equal(a.s.players.length, 8); w.close(); a.ws.close();
 });
 test('a broken line comes back as the same sailor, a taken sailor is refused', async () => {
   const a = client('Ana'); await until(() => a.s, 'host'); const b = client('Budi', a.hi.room); await until(() => b.hi && real(a).length === 2, 'friend'); const old = real(a).find((p) => p.name === 'Budi');

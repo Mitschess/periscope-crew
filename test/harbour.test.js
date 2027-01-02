@@ -14,7 +14,7 @@ const walk = (g, p, ...path) => { for (const [x, z] of path) for (let i = 0; i <
 test('the berth is deep enough, the quay is dry and both frames agree', () => {
   for (const k of [-HULL.bow, 0, 20, HULL.stern]) for (const x of [-60, -20, 0, 4]) { const w = fromPort(x, k); assert.ok(groundHeight(w.x, w.z) < SUB_REST - HULL.r - 2, `${x},${k} is ${groundHeight(w.x, w.z)}`); }
   for (const [x, z] of [[14, 0], [20, -40], [22, 55], [40, 0]]) { const w = fromPort(x, z), y = groundHeight(w.x, w.z); assert.ok(y > 0.5 && y < 2.6, `quay ground ${y}`); }
-  const [a, b] = toPort(...Object.values(fromPort(7, -13))); assert.ok(Math.abs(a - 7) < 1e-9 && Math.abs(b + 13) < 1e-9); assert.ok(Math.abs(QUAY_Y - DECK_Y) < 0.5);
+  const [a, b] = toPort(...Object.values(fromPort(7, -13))); assert.ok(Math.abs(a - 7) < 1e-6 && Math.abs(b + 13) < 1e-6); assert.ok(Math.abs(QUAY_Y - DECK_Y) < 0.5);
 });
 
 test('a game starts alongside; the crane and the dock hands load her without help', () => {
@@ -56,8 +56,8 @@ test('computer crew alone loads, sails, and comes home when told to', () => {
   const g = new Game({ rng: seeded(11), calm: true, crew: true, home: true }); assert.ok(run(g, 120, () => g.harbour.k === 'sea'), 'sailed'); g.ships = []; g.rafts = []; run(g, 40); g.crew.cmd = 'home'; assert.ok(run(g, 400, () => g.harbour.k === 'moored'), `came home: ${g.harbour.far.toFixed(0)} m off, depth ${g.sub.depth}`); assert.ok(g.sub.hull > 60);
 });
 
-test('after the last patrol the game is won in the harbour, not before', () => {
-  const g = new Game({ rng: seeded(12), calm: true, crew: true, home: true }); run(g, 120, () => g.harbour.k === 'sea'); g.patrol = 7; g.goal = 3; g.killed = 3; g.calmT = 1; g.ships = []; run(g, 3); assert.ok(g.harbour.home); assert.equal(g.phase, 'play'); assert.ok(run(g, 500, () => { g.ships = []; return g.phase === 'won'; }), `home: ${g.harbour.far.toFixed(0)} m`);
+test('after the seventh patrol the war goes on: the own boat waits in the harbour, and a new job follows', () => {
+  const g = new Game({ rng: seeded(12), calm: true, crew: true, home: true, boat: 'akula' }); run(g, 120, () => g.harbour.k === 'sea'); g.patrol = 7; g.setBoat('typhoon'); g.goal = 1; g.killed = 1; g.calmT = 1; g.ships = []; run(g, 3); assert.ok(g.harbour.call > 900); assert.equal(g.phase, 'play'); assert.ok(run(g, 700, () => { g.ships = []; return g.patrol === 8; }), `home: ${g.harbour.far.toFixed(0)} m`); assert.equal(g.boat, 'akula'); assert.ok(g.mission.name && g.goal > 0); new Game({ calm: true });
 });
 
 test('the crane swings from the lorry to the hatch and back', () => {

@@ -199,11 +199,11 @@ test('planes need flooded tanks, and she holds the depth when you let go', () =>
   sit(g, 2, 'ballast'); g.input(1, { t: 'keys', x: 0, y: 0 }); g.input(2, { t: 'act', a: 'preset', v: 1 }); run(g, 30); g.input(1, { t: 'keys', x: 0, y: -1 }); run(g, 15); const d = g.sub.depth; assert.ok(d > 20, `depth ${d}`); g.input(1, { t: 'keys', x: 0, y: 0 }); run(g, 20); assert.ok(Math.abs(g.sub.depth - d) < 8, `${d} then ${g.sub.depth}`);
 });
 const crewed = (seed) => new Game({ rng: seeded(seed), crew: true });
-test('six sailors: a player takes the place of one, and it comes back when the player leaves', () => {
-  const g = crewed(3); assert.equal(g.players.size, 6); assert.equal(g.at('sonar')?.ai, true); const p = g.addPlayer(1, 'Ana', 3); assert.equal(p.color, 3); assert.equal(g.players.size, 6); assert.equal(g.at('sonar'), null);
-  const q = g.addPlayer(2, 'Budi', 3); assert.notEqual(q.color, 3, 'that one is taken'); assert.equal(g.players.size, 6);
+test('eight sailors: a player takes the place of one, and it comes back when the player leaves', () => {
+  const g = crewed(3); assert.equal(g.players.size, 8); assert.equal(g.at('sonar')?.ai, true); const p = g.addPlayer(1, 'Ana', 3); assert.equal(p.color, 3); assert.equal(g.players.size, 8); assert.equal(g.at('sonar'), null);
+  const q = g.addPlayer(2, 'Budi', 3); assert.notEqual(q.color, 3, 'that one is taken'); assert.equal(g.players.size, 8);
   const c = g.players.get(-5); assert.equal(g.at('weapons'), c); sit(g, 1, 'weapons'); assert.equal(c.station, null, 'the sailor gets up for a player'); run(g, 20); g.input(1, { t: 'leave' }); run(g, 20); assert.equal(g.at('weapons')?.ai, true, 'and sits down again later');
-  g.removePlayer(1); g.removePlayer(2); assert.equal(g.players.size, 6); assert.ok([...g.players.values()].every((k) => k.ai));
+  g.removePlayer(1); g.removePlayer(2); assert.equal(g.players.size, 8); assert.ok([...g.players.values()].every((k) => k.ai));
 });
 test('the crew alone dives, finds ships, sinks some, reloads and repairs', () => {
   let sunk = 0, loaded = 0, fixed = 0, hits = 0, lived = 0;

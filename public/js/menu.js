@@ -1,8 +1,7 @@
 // The main menu is a periscope: every choice is something you can see out at sea. Turn the scope onto it and choose.
 // Screens: the scope, join (4 letters), crew (pick a sailor), help, settings. main.js calls frame() every frame.
 import * as THREE from 'three';
-import { KINDS, jobDial } from './boatpick.js';
-import { MISSIONS } from '/shared/missions.js';
+import { KINDS, SHIPS, navyOf, jobsOf, fleetPage, jobDial } from './boatpick.js';
 import { Kit } from './kit.js';
 import { CREW, buildCrew, animateCrew, buildShip } from './models.js';
 import { ISLANDS, SUB_REST, SHIP_TYPES, clamp, groundHeight, wrap } from '/shared/world.js';
@@ -30,7 +29,7 @@ const key = (k, t = '') => { const s = el('span', '', el('kbd', '', k)); if (t) 
 export class Menu {
   constructor(o) {
     this.o = o; this.list = CHOICES.filter((c) => !c.app || o.isApp); this.on = false; this.screen = ''; this.yaw = -0.5; this.v = 0; this.goal = 0; this.sel = 0; this.locked = -1;
-    this.idle = 9; this.dip = 1; this.dipTo = 0; this.iris = 0; this.irisTo = 1; this.zoom = 0; this.room = ''; this.host = ''; this.taken = []; this.color = clamp(Number(keep.get('pc-color') ?? 0) || 0, 0, 5); this.drops = []; this.push = 0; this.busy = false;
+    this.idle = 9; this.dip = 1; this.dipTo = 0; this.iris = 0; this.irisTo = 1; this.zoom = 0; this.room = ''; this.host = ''; this.taken = []; this.color = clamp(Number(keep.get('pc-color') ?? 0) || 0, 0, CREW_INFO.length - 1); this.drops = []; this.push = 0; this.busy = false;
     this.build(); addEventListener('resize', () => this.on && this.fit()); addEventListener('keydown', (e) => this.on && this.keys(e));
   }
 
@@ -40,7 +39,7 @@ export class Menu {
     this.glass = el('div', 'pm-glass'); this.reticle = el('canvas'); this.shut = el('div', 'pm-shut load', 'Raising the periscope'); this.tags = this.list.map((c) => el('div', 'pm-tag', c.name)); this.big = el('div', 'pm-big'); this.glass.append(el('div', 'pm-lens'), this.reticle, ...this.tags, this.big, this.shut); this.glass.setAttribute('aria-hidden', 'true');
     this.dial = el('canvas', 'pm-dial'); this.scope = el('div', 'pm-scope', this.glass, Object.assign(el('img', 'pm-house'), { src: '/img/scope.webp', alt: '' }), this.dial); this.back = el('div', 'pm-room');
     this.rows = this.list.map((c, i) => { const b = el('button', 'pm-row', el('i'), el('b', '', c.name), el('small', '', String(c.at).padStart(3, '0'))); b.type = 'button'; b.dataset.id = c.id; b.onpointerenter = (e) => { if (e.pointerType === 'mouse') this.aim(i); }; b.onfocus = () => this.aim(i); b.onclick = () => this.choose(i); return b; });
-    this.side = el('div', 'pm-side', el('h1', '', logo), el('p', 'pm-say', 'One attack submarine, six sailors. Play alone or with friends.'), el('nav', 'pm-rows', ...this.rows), el('p', 'pm-keys', el('span', '', el('kbd', '', 'A'), el('kbd', '', 'D'), 'Turn'), key('Enter', 'Choose')));
+    this.side = el('div', 'pm-side', el('h1', '', logo), el('p', 'pm-say', 'Ten submarines, fifteen warships, two navies. Play alone or with friends.'), el('nav', 'pm-rows', ...this.rows), el('p', 'pm-keys', el('span', '', el('kbd', '', 'A'), el('kbd', '', 'D'), 'Turn'), key('Enter', 'Choose')));
     this.panel = el('section', 'pm-panel'); this.panel.hidden = true; R.append(this.back, this.scope, this.side, this.panel);
     let down = null; const g = this.glass;
     g.onpointerdown = (e) => { down = { x: e.clientX, yaw: this.yaw, moved: 0 }; if (e.pointerType !== 'mouse') g.setPointerCapture(e.pointerId); };
@@ -78,7 +77,7 @@ export class Menu {
       else if (c === 'ArrowDown' || c === 'ArrowUp') { const n = this.rows.length, i = this.rows.indexOf(document.activeElement); this.rows[i < 0 ? 0 : (i + (c === 'ArrowDown' ? 1 : n - 1)) % n].focus({ preventScroll: true }); }
       else if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') ) { if (e.repeat) return; const i = this.rows.indexOf(document.activeElement); this.choose(i >= 0 ? i : Math.max(0, this.locked)); } else return; e.preventDefault(); return;
     }
-    if (c === 'Escape' && !this.busy) { e.preventDefault(); this.show(this.screen === 'crew' && this.room && !this.direct ? 'join' : 'scope'); }
+    if (c === 'Escape' && !this.busy) { e.preventDefault(); this.show(this.screen === 'crew' && !this.direct ? (this.room ? 'join' : 'fleet') : 'scope'); }
   }
 
   /** Swing onto it, lower the periscope, open the page. */
@@ -86,7 +85,7 @@ export class Menu {
     if (this.busy || this.screen !== 'scope') return; const c = this.list[i], S = this.o.sound; S?.start?.(); this.aim(i); this.busy = true; this.root.classList.add('chosen');
     const t0 = performance.now(); while (Math.abs(wrap(c.at * DEG - this.yaw)) > 0.1 && performance.now() - t0 < 900) await wait(20);
     S?.ping?.(0.55); await wait(calm() ? 60 : 130); if (c.id === 'quit') { this.irisTo = 0; await wait(420); this.busy = false; this.root.classList.remove('chosen'); this.o.quit?.(); setTimeout(() => { this.irisTo = 1; }, 1500); return; }
-    this.room = ''; this.host = ''; this.taken = []; this.direct = false; this.busy = false; this.train = c.id === 'train'; await this.show(c.id === 'start' || c.id === 'train' ? 'crew' : c.id);
+    this.room = ''; this.host = ''; this.taken = []; this.direct = false; this.busy = false; this.train = c.id === 'train'; await this.show(c.id === 'start' || c.id === 'train' ? 'fleet' : c.id);
   }
 
   async show(name) {
@@ -107,31 +106,38 @@ export class Menu {
     const paint = () => { const t = input.value; cells.forEach((c, i) => { const q = t[i] || ''; if (c.firstChild.textContent !== q) { c.firstChild.textContent = q; if (q) { c.classList.remove('roll'); void c.offsetWidth; c.classList.add('roll'); } } c.classList.toggle('next', document.activeElement === input && i === Math.min(3, t.length) && !this.busy); }); go.disabled = t.length !== 4 || this.busy; };
     let asked = ''; const call = async (code, host = '') => {
       if (this.busy) return; asked = code; this.busy = true; form.classList.add('calling'); this.say(''); go.textContent = 'Calling the boat'; paint(); this.o.sound?.ping?.(0.6); let r; try { r = await this.o.peek(code, host); } catch { r = null; } this.busy = false; if (this.screen !== 'join' || !this.on) return; form.classList.remove('calling'); go.textContent = 'Call the boat'; paint();
-      if (!r?.ok) { this.o.sound?.deny?.(); this.say(r?.error || 'Nobody answered. Is your friend still playing?'); input.focus(); return; } this.room = r.room || code; this.host = r.host || host; this.taken = r.taken || []; this.direct = false; this.show('crew');
+      if (!r?.ok) { this.o.sound?.deny?.(); this.say(r?.error || 'Nobody answered. Is your friend still playing?'); input.focus(); return; } this.room = r.room || code; this.posts = r.n; this.navy = r.side; this.host = r.host || host; this.taken = r.taken || []; this.direct = false; this.show('crew');
     };
     input.oninput = () => { const t = input.value, link = /^\s*(?:https?:\/\/)?([\w.-]+(?::\d{2,5})?)\/?\?(?:.*&)?room=([a-z]{4})\b/i.exec(t), host = /^\s*(?:https?:\/\/)?([\w.-]+:\d{2,5})\/?\s*$/i.exec(t); this.say(''); if (link) { input.value = link[2].toUpperCase(); paint(); return call(input.value, link[1] === location.host ? '' : link[1]); } if (host) { input.value = ''; paint(); return this.say('That link has no boat code in it. Ask your friend for the four letters too.'); } input.value = t.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); paint(); if (input.value.length === 4 && input.value !== asked) call(input.value); if (input.value.length < 4) asked = ''; };
     input.onfocus = input.onblur = paint; input.onkeydown = (e) => { if (e.code === 'Enter' && input.value.length < 4) { e.preventDefault(); this.say('The code has four letters.'); } };
-    const drums = el('label', 'pm-drums', input, ...cells), form = el('form', 'pm-radio', el('p', 'pm-ask', 'Type the four letters of your friend’s boat.'), drums, this.errLine(), go, el('p', 'pm-note', 'Your friend sees the letters at the top right of the screen. You can also paste the whole link here.')); form.onsubmit = (e) => { e.preventDefault(); if (input.value.length === 4) call(input.value); }; this.panel.append(form); if (this.late) { this.say(this.late); this.late = ''; } if (this.room) input.value = asked = this.room; setTimeout(() => { input.focus(); paint(); }, 60);
+    const drums = el('label', 'pm-drums', input, ...cells), form = el('form', 'pm-radio', el('p', 'pm-ask', 'Type the four letters of your friend’s boat.'), drums, this.errLine(), go, el('p', 'pm-note', 'Your friend finds the letters with P or Tab. It works over the internet and on the same Wi-Fi. You can also paste a link here.')); form.onsubmit = (e) => { e.preventDefault(); if (input.value.length === 4) call(input.value); }; this.panel.append(form); if (this.late) { this.say(this.late); this.late = ''; } if (this.room) input.value = asked = this.room; setTimeout(() => { input.focus(); paint(); }, 60);
   }
 
+  /** Which navy, and which of her boats. Only for whoever starts a game: friends sail with what the captain chose. */
+  /** The boat of last time, if she fits: training is for submarines only */
+  pickBoat() { const all = this.train ? KINDS : [...KINDS, ...SHIPS]; this.boat = [this.boat, keep.get('pc-boat'), KINDS[0]].find((k) => all.includes(k)); }
+  fleetPage() {
+    this.head(this.train ? 'Training: pick your navy' : 'Pick your navy', 'The whole crew sails for one side, with her own boats and her own harbour. The other side is out there.', 'scope'); this.pickBoat();
+    const P = fleetPage({ side: navyOf(this.boat), subs: !!this.train, boat: this.boat, set: (_, b) => { this.boat = b; keep.set('pc-boat', b); }, blip: () => this.o.sound?.blip?.(640), go: () => { this.o.sound?.clunk?.(0.4); this.show('crew'); } }); this.panel.append(P.box); setTimeout(() => P.focus(), 60);
+  }
   crewPage() {
-    this.head(this.train ? 'Training: pick your sailor' : 'Pick your sailor', this.room ? '' : this.train ? 'A calm trip that shows you every post, one step at a time. It takes about ten minutes, and your first patrol follows.' : 'The computer works the other five. When a friend comes aboard, the friend takes one over.', this.room && !this.direct ? 'join' : 'scope'); if (this.room) this.sub.append('Boat ', el('b', '', this.room), '. The computer works everybody who is not taken.');
+    this.head(this.train ? 'Training: pick your sailor' : 'Pick your sailor', this.room ? '' : this.train ? 'A calm trip that shows you every post, one step at a time. It takes about ten minutes, and your first patrol follows.' : 'The computer works everybody else. When a friend comes aboard, the friend takes one over.', this.direct ? 'scope' : this.room ? 'join' : 'fleet'); if (this.room) this.sub.append('Boat ', el('b', '', this.room), '. The computer works everybody who is not taken.');
     const row = el('div', 'pm-cards'); row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', 'Sailors'); const name = Object.assign(el('input'), { type: 'text', id: 'pm-name', maxLength: 14, autocomplete: 'off', spellcheck: false, placeholder: 'Your name', value: this.name ?? keep.get('pc-name') ?? '' }), tape = el('label', 'pm-tape', el('span', '', 'Your name'), name), go = el('button', 'pm-go', 'Go aboard'); go.type = 'submit'; const about = el('p', 'pm-about'), form = el('form', 'pm-sign', about, tape, go, this.errLine());
-    const free = (i) => !this.taken.some((t) => t.color === i), pick = (i, focus) => { this.color = i; cards.forEach((c, k) => { c.setAttribute('aria-checked', String(k === i)); c.tabIndex = k === i ? 0 : -1; }); if (focus) cards[i].focus(); about.textContent = `${CREW_INFO[i].job}. ${CREW_INFO[i].line}`; const t = tape.style; t.setProperty('--c', CREW[i]); t.setProperty('--ink', INK(i) ? '#1b1d1f' : '#fff'); };
-    const cards = CREW_INFO.map((p, i) => {
-      const who = this.taken.find((t) => t.color === i), b = el('button', 'pm-card', el('span', 'pm-photo', Object.assign(el('img'), { src: `/img/crew-${i}.webp`, alt: '' })), el('b', '', p.name), el('em', '', p.job), el('span', 'pm-line', p.line), el('span', who?.name.length > 8 ? 'pm-stamp long' : 'pm-stamp', who ? el('small', '', 'Taken by') : '', who ? who.name : 'That’s me')); b.type = 'button'; b.setAttribute('role', 'radio'); b.style.setProperty('--c', CREW[i]); b.style.setProperty('--ink', INK(i) ? '#1b1d1f' : '#fff'); b.style.setProperty('--tilt', [-0.9, 0.7, -0.4, 1, -0.7, 0.5][i] + 'deg'); b.setAttribute('aria-label', `${p.name}, ${p.job}. ${who ? 'Taken by ' + who.name : p.line}`); if (who) b.disabled = true;
-      b.onclick = () => { if (this.color !== i) this.o.sound?.blip?.(640); pick(i); }; b.ondblclick = () => form.requestSubmit(); b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (e.code === 'Enter') { e.preventDefault(); return form.requestSubmit(); } if (!d) return; e.preventDefault(); for (let k = 1; k < 7; k++) { const n = (i + d * k + 12) % 6; if (free(n)) { pick(n, true); break; } } }; return b;
-    }); row.append(...cards); const first = free(this.color) ? this.color : CREW_INFO.findIndex((_, i) => free(i)); if (first >= 0) pick(first); else { go.disabled = true; }
+    const N = this.room ? this.posts || CREW_INFO.length : SHIPS.includes(this.boat) && !this.train ? 6 : CREW_INFO.length; if (this.color >= N) this.color = 0; const free = (i) => !this.taken.some((t) => t.color === i), pick = (i, focus) => { this.color = i; cards.forEach((c, k) => { c.setAttribute('aria-checked', String(k === i)); c.tabIndex = k === i ? 0 : -1; }); if (focus) cards[i].focus(); about.textContent = `${CREW_INFO[i].job}. ${CREW_INFO[i].line}`; const t = tape.style; t.setProperty('--c', CREW[i]); t.setProperty('--ink', INK(i) ? '#1b1d1f' : '#fff'); };
+    const cards = CREW_INFO.slice(0, N).map((p, i) => {
+      const who = this.taken.find((t) => t.color === i), b = el('button', 'pm-card', el('span', 'pm-photo', Object.assign(el('img'), { src: `/img/crew-${((this.room && this.navy) || navyOf(this.train && SHIPS.includes(this.boat) ? 'seawolf' : this.boat)).toLowerCase()}-${i}.webp`, alt: '' })), el('b', '', p.name), el('em', '', p.job), el('span', 'pm-line', p.line), el('span', who?.name.length > 8 ? 'pm-stamp long' : 'pm-stamp', who ? el('small', '', 'Taken by') : '', who ? who.name : 'That’s me')); b.type = 'button'; b.setAttribute('role', 'radio'); b.style.setProperty('--c', CREW[i]); b.style.setProperty('--ink', INK(i) ? '#1b1d1f' : '#fff'); b.style.setProperty('--tilt', [-0.9, 0.7, -0.4, 1, -0.7, 0.5, -0.5, 0.8][i] + 'deg'); b.setAttribute('aria-label', `${p.name}, ${p.job}. ${who ? 'Taken by ' + who.name : p.line}`); if (who) b.disabled = true;
+      b.onclick = () => { if (this.color !== i) this.o.sound?.blip?.(640); pick(i); }; b.ondblclick = () => form.requestSubmit(); b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (e.code === 'Enter') { e.preventDefault(); return form.requestSubmit(); } if (!d) return; e.preventDefault(); for (let k = 1; k <= N; k++) { const n = (i + d * k + N * N) % N; if (free(n)) { pick(n, true); break; } } }; return b;
+    }); row.append(...cards); row.style.setProperty('--n', N); row.style.setProperty('--h', N / 2); const first = free(this.color) ? this.color : CREW_INFO.findIndex((_, i) => i < N && free(i)); if (first >= 0) pick(first); else { go.disabled = true; }
     // whoever takes a new boat out chooses the first job; another boat can be had in the barracks on the quay
     if (!this.room) {
-      if (!KINDS.includes(this.boat)) this.boat = KINDS.includes(keep.get('pc-boat')) ? keep.get('pc-boat') : KINDS[0]; this.from ??= clamp(Number(keep.get('pc-from')) || 1, 1, MISSIONS.length - 1);
-      if (!this.train) tape.after(jobDial(() => this.from, (n) => { this.from = n; keep.set('pc-from', n); }, { blip: () => this.o.sound?.blip?.(640) }).box);
+      this.pickBoat(); this.from = clamp(this.from ?? (Number(keep.get('pc-from')) || 1), 1, jobsOf(this.boat).length - 1);
+      if (!this.train) tape.after(jobDial(() => this.from, (n) => { this.from = n; keep.set('pc-from', n); }, { boat: this.boat, blip: () => this.o.sound?.blip?.(640) }).box);
     }
     name.oninput = () => { this.name = name.value; }; form.onsubmit = async (e) => {
       e.preventDefault(); if (this.busy || go.disabled) return; const n = name.value.replace(/\s+/g, ' ').trim(); if (!n) { this.say('Write your name on the tape first.'); name.focus(); return; } this.name = n; keep.set('pc-name', n); keep.set('pc-color', this.color); this.say(''); this.busy = true; go.disabled = true; go.textContent = 'Going aboard'; this.o.sound?.start?.(); this.o.sound?.ping?.(0.6); let r; try { r = await this.o.start({ name: n, color: this.color, room: this.room, host: this.host, train: this.train && !this.room, boat: this.boat, from: this.from }); } catch { r = null; } this.busy = false; if (r?.ok || !this.on) return;
       const text = r?.error || 'Could not get aboard. Try again.'; if (this.room) { const q = await Promise.resolve(this.o.peek(this.room, this.host)).catch(() => null); if (q?.ok) { this.taken = q.taken; this.panel.replaceChildren(); this.crewPage(); } } go.disabled = false; go.textContent = 'Go aboard'; this.say(text); this.o.sound?.deny?.();
     };
-    this.panel.append(row, form); if (this.late) { this.say(this.late); this.late = ''; } else if (first < 0) this.say('That boat is full. Six sailors is the most.'); setTimeout(() => (name.value ? cards[this.color] : name).focus({ preventScroll: true }), 60);
+    this.panel.append(row, form); if (this.late) { this.say(this.late); this.late = ''; } else if (first < 0) this.say(`That boat is full. ${N} sailors is the most.`); setTimeout(() => (name.value ? cards[this.color] : name).focus({ preventScroll: true }), 60);
   }
   helpPage() { this.head('How to play', ''); const p = el('div', 'pm-book'); this.panel.append(p); this.o.renderHelp?.(p); this.panel.querySelector('.pm-back').focus({ preventScroll: true }); }
   settingsPage() { this.head('Settings', ''); const p = el('div'); this.panel.append(p); this.o.renderSettings?.(p); this.panel.querySelector('.pm-back').focus({ preventScroll: true }); }
@@ -144,7 +150,7 @@ export class Menu {
   /** Opened from an invitation link: straight to the sailors of that boat. */
   async prefill({ room, host = '', name }) {
     if (name) this.name = name; this.on = true; this.root.hidden = false; this.fit(); this.screen = ''; this.room = room; this.host = host; this.root.dataset.screen = 'crew'; this.iris = this.irisTo = 0; this.dip = this.dipTo = 1; this.panel.hidden = false; this.panel.className = 'pm-panel in'; this.panel.replaceChildren(el('p', 'pm-wait', `Calling boat ${room}`));
-    let r; try { r = await this.o.peek(room, host); } catch { r = null; } if (!this.on) return; if (r?.ok) { this.taken = r.taken || []; this.room = r.room || room; this.host = r.host || host; this.direct = true; return this.show('crew'); } this.late = r?.error || 'Nobody answered. Is your friend still playing?'; return this.show('join');
+    let r; try { r = await this.o.peek(room, host); } catch { r = null; } if (!this.on) return; if (r?.ok) { this.taken = r.taken || []; this.room = r.room || room; this.posts = r.n; this.navy = r.side; this.host = r.host || host; this.direct = true; return this.show('crew'); } this.late = r?.error || 'Nobody answered. Is your friend still playing?'; return this.show('join');
   }
 
   // ---------- the sea outside ----------

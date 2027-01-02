@@ -3,9 +3,9 @@
 const STORE = 'pc-keys', MOUSE = 'pc-mouse';
 /** [standard key, what it does], in the order of the settings page */
 export const GROUPS = [
-  ['Moving', [['KeyW', 'Forward, climb up'], ['KeyS', 'Back, climb down'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['ShiftLeft', 'Run'], ['Space', 'Jump, swim up'], ['KeyC', 'Crouch, dive. At a post: outside view'], ['KeyE', 'Use, sit down, stand up']]],
-  ['Crew', [['KeyV', 'Talk'], ['Enter', 'Chat'], ['KeyO', 'Orders'], ['KeyP', 'Change sailor'], ['KeyQ', 'Captain: use the panels'], ['KeyH', 'Captain: outside view'], ['KeyL', 'Captain: large chart'], ['KeyJ', 'Captain: show or hide course, depth, speed'], ['KeyK', 'Captain: show or hide all panels'], ['KeyB', 'Battle stations'], ['KeyG', 'Ride along with a torpedo or missile']]],
-  ['At a post', [['KeyR', 'Engine faster'], ['KeyF', 'Engine slower, cabin drain, flood tube, name a sound'], ['KeyZ', 'Silent running'], ['KeyX', 'Countermeasure'], ['Digit1', 'Tube 1, surface'], ['Digit2', 'Tube 2, periscope depth'], ['Digit3', 'Tube 3, 40 m'], ['Digit4', 'Tube 4, 80 m']]],
+  ['Moving', [['KeyW', 'Forward, climb up'], ['KeyS', 'Back, climb down'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['ShiftLeft', 'Run'], ['Space', 'Jump, swim up'], ['KeyC', 'Crouch, dive. Helm: outside view. Weapons: wire or homing'], ['KeyE', 'Use, sit down, stand up']]],
+  ['Crew', [['KeyV', 'Talk'], ['Enter', 'Chat'], ['KeyO', 'Orders'], ['KeyP', 'Change sailor'], ['KeyQ', 'Captain: use the panels'], ['KeyH', 'Captain: outside view'], ['KeyL', 'Captain: large chart'], ['KeyJ', 'Captain: show or hide course, depth, speed'], ['KeyK', 'Captain: show or hide all panels'], ['KeyB', 'Battle stations'], ['KeyG', 'Bridge: outside ladder. Else: ride along with a torpedo or missile'], ['KeyT', 'Time runs faster: 2, 4, 8 times']]],
+  ['At a post', [['KeyR', 'Engine faster, radar mast at the periscope'], ['KeyF', 'Engine slower, cabin drain, flood tube, name a sound, ESM mast at the periscope'], ['KeyZ', 'Silent running, snorkel'], ['KeyU', 'Harbour: call the tugs, or cast off without them'], ['KeyX', 'Countermeasure, wipers at the helm of a warship'], ['Digit1', 'Tube 1, surface'], ['Digit2', 'Tube 2, periscope depth'], ['Digit3', 'Tube 3, 40 m'], ['Digit4', 'Tube 4, 80 m']]],
   ['Game', [['Tab', 'How to play'], ['KeyM', 'Sound on or off'], ['KeyN', 'Crew voices on or off']]],
 ];
 export const ALL = GROUPS.flatMap(([, l]) => l.map(([c]) => c));

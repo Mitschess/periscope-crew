@@ -25,9 +25,11 @@ const LAND = [
   { name: 'Franz Josef Land', high: 50, cold: 1, at: [47, 80.2, 55, 80, 62, 80.4, 58, 81.5, 48, 81] },
 ];
 const round = (name, lon, lat, r, high, cold, more) => { const [x, z] = project(lon, lat); return { name, x: Math.round(x), z: Math.round(z), r, high, cold, ...more }; };
-/** Small islands, drawn larger than they are. The first is the headland on the west coast of Scotland with the home harbour. */
+/** Small islands, drawn larger than they are. The first is the headland on the west coast of Scotland with the American harbour. */
 export const ISLES = [
-  round('Scotland', -5.75, 57.95, 120, 30, 0), round('Jan Mayen', -8.5, 71, 150, 60, 0.75), round('Faroe Islands', -6.9, 62.1, 84, 26, 0.05), round('Shetland', -1.3, 60.3, 58, 8, 0), round('Bear Island', 19, 74.45, 60, 20, 0.7),
+  round('Scotland', -5.75, 57.95, 120, 30, 0), round('Jan Mayen', -8.5, 71, 150, 60, 0.75), round('Faroe Islands', -6.9, 62.1, 84, 26, 0.05), round('Shetland', -1.3, 60.3, 58, 8, 0), round('Bear Island', 19, 74.45, 60, 20, 0.7), round('Kola', 33.9, 69.55, 130, 30, 0.95),   // the headland north of Murmansk with the Russian base
+  // and the headlands of the other harbours
+  round('Keflavik', -22.9, 63.9, 126, 24, 0.5), round('Bergen', 4.55, 60.5, 126, 40, 0.3), round('Tromso', 18, 70.1, 126, 46, 0.5), round('Belushya', 51.8, 71.5, 126, 28, 0.9), round('Barentsburg', 13, 77.8, 126, 44, 1), round('Nagurskoye', 46.5, 80.6, 126, 24, 1),
 ];
 /** Names on the chart. k: sea, strait, land, minor (only close up), isle or town */
 export const PLACES = [
@@ -58,7 +60,7 @@ const shore = new Float32Array(N * N).fill(-FAR), high = new Float32Array(N * N)
   const ramp = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const q = j * N + i, L = LAND[who[q]], x = i * CELL - EDGE, z = j * CELL - EDGE; let s = land[q] ? near[q] : -near[q], h = L?.high ?? 0, c = L?.cold ?? 0;
-    if (L?.name === 'Europe') { const [lon, lat] = unproject(x, z), nor = ramp(57.6, 59.5, lat) * (1 - ramp(15, 27, lon - (lat - 60) * 0.9)); h += nor * 84; c = Math.max(ramp(67.5, 71.5, lat) * 0.5, nor * 0.35); }
+    if (L?.name === 'Europe') { const [lon, lat] = unproject(x, z), nor = ramp(57.6, 59.5, lat) * (1 - ramp(15, 27, lon - (lat - 60) * 0.9)); h += nor * 84; c = Math.max(ramp(67.5, 71.5, lat) * 0.5, nor * 0.35, ramp(65, 67.5, lat) * ramp(24, 29, lon) * 0.64); }
     for (const o of ISLES) { const e = o.r - Math.hypot(x - o.x, z - o.z); if (e > s) { if (s < 0) { h = o.high; c = o.cold; } s = e; } }
     shore[q] = s; high[q] = h; cold[q] = c;
   }

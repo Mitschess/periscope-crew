@@ -1,5 +1,5 @@
 // Whales: they live where the sea is deep, sing, come up to breathe and go down again. Nobody hunts them.
-import { clamp, fwd, bearingTo, turnToward, wrap360, groundHeight, WORLD_R } from '../shared/world.js';
+import { clamp, fwd, bearingTo, swing, groundHeight, WORLD_R } from '../shared/world.js';
 import { WHALES } from '../shared/sounds.js';
 import { offPort } from './missions.js';
 const DEEP = -72, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -22,6 +22,6 @@ export function step(g, dt) {
     if ((w.next -= dt) <= 0) { if (w.up) { w.up = 0; w.next = g.rand(45, 85); w.dep = w.kind === 'sperm' ? g.rand(50, 75) : g.rand(22, 48); } else { w.up = 1; w.blows = 0; w.next = 34; w.dep = 1.1; } }
     if (w.up && w.y > -1.9 && (w.blowT = (w.blowT ?? 0) - dt) <= 0) { w.blowT = g.rand(6.5, 9); w.blows++; const q = fwd(w.h); g.emit('blow2', { x: Math.round((w.x + q.x * 4.5) * 10) / 10, z: Math.round((w.z + q.z * 4.5) * 10) / 10, k: w.kind }); }
     const y = Math.max(-w.dep, groundHeight(w.x, w.z) + 12), vy = clamp((y - w.y) * 0.25, -1.3, 1.1); w.vy = (w.vy ?? 0) + clamp(vy - (w.vy ?? 0), -dt * 0.5, dt * 0.5); w.y = Math.min(-0.9, w.y + w.vy * dt);
-    w.speed += clamp((shy ? 4 : w.up ? 1.5 : 2) - w.speed, -dt * 0.4, dt * 0.6); w.h = wrap360(turnToward(w.h, w.way, (shy ? 0.25 : 0.1) * dt)); w.pitch += clamp(Math.atan2(w.vy, w.speed) - w.pitch, -dt * 0.3, dt * 0.3); const q = fwd(w.h); w.x += q.x * w.speed * dt; w.z += q.z * w.speed * dt;
+    w.speed += clamp((shy ? 4 : w.up ? 1.5 : 2) - w.speed, -dt * 0.4, dt * 0.6); swing(w, w.way, shy ? 0.25 : 0.1, dt, 1.6); w.pitch += clamp(Math.atan2(w.vy, w.speed) - w.pitch, -dt * 0.3, dt * 0.3); const q = fwd(w.h); w.x += q.x * w.speed * dt; w.z += q.z * w.speed * dt;
   }
 }

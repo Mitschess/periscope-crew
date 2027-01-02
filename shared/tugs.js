@@ -25,7 +25,9 @@ export function steer(u, i, b, work, back, dt) {
   }
   const ex = to[0] - q[0], ez = to[1] - q[1], e = Math.hypot(ex, ez), v = Math.min(e, dt * go); if (e > 0.005) { q[0] += ex / e * v; q[1] += ez / e * v; }
   // whatever happens, nothing of her touches the hull but the fender
-  if (b.up) { const a = q[0] - b.x, d = q[1] - b.z, X = a * C + d * N, Z = -a * N + d * C, over = Math.max(-hull.bow - Z, Z - hull.stern); if (over < REACH) { const clear = Math.abs(Z - z) < 0.7 && X < 0 ? -x : Math.max(half(clamp(Z - 3, -hull.bow, hull.stern)), half(clamp(Z + 3, -hull.bow, hull.stern)), half(clamp(Z, -hull.bow, hull.stern))) + (over > 0 ? Math.sqrt(REACH * REACH - over * over) : REACH); if (Math.abs(X) < clear) put((X > 0 ? 1 : -1) * clear, Z); } }
+  if (b.up) { const a = q[0] - b.x, d = q[1] - b.z, X = a * C + d * N, Z = -a * N + d * C, over = Math.max(-hull.bow - Z, Z - hull.stern); if (over < REACH) { const clear = Math.abs(Z - z) < 0.7 && X < 0 ? -x : Math.max(half(clamp(Z - 3, -hull.bow, hull.stern)), half(clamp(Z + 3, -hull.bow, hull.stern)), half(clamp(Z, -hull.bow, hull.stern))) + (over > 0 ? Math.sqrt(REACH * REACH - over * over) : REACH); if (Math.abs(X) < clear) put((X > 0 ? 1 : -1) * clear, Z); }
+    // no room between her and the quay: wait behind her end until she has swung
+    if (q[0] > -0.6) { q[0] = -0.6; const A = q[0] - b.x, D = q[1] - b.z, X = A * C + D * N, Z = -A * N + D * C, end = i ? hull.stern + REACH : hull.bow + REACH; if (Math.abs(X) < hull.half + REACH && Z * (i ? 1 : -1) < end) { const t = (i ? 1 : -1) * end - Z; q[1] += t / Math.max(0.3, C); } } }
   const want = work && (u.on || (near < 9 && to[2] !== undefined)) ? b.h + Math.PI / 2 : e > 3 ? Math.atan2(ex, -ez) : to[2]; q[2] += clamp(wrap(want - q[2]), -dt * 0.9, dt * 0.9); u.on = work && near < (u.on ? 1.2 : 0.3) && Math.abs(wrap(q[2] - b.h - Math.PI / 2)) < 0.12;
   return Math.hypot(q[0] - x0, q[1] - z0) / Math.max(dt, 1e-3);
 }

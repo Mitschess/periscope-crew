@@ -12,29 +12,31 @@ export const PEOPLE = [
   { kind: 'overall', suit: '#4a704b', trim: '#2f5533', shirt: '#dccfa8', glove: '#dba12c', cuff: '#8a5226', skin: '#85553a', hair: '#2b2725', style: 'none', beard: ['moustache', 'long'], eye: '#4f3320', jaw: 1, nose: 1.35, wide: 1.08, hat: 'beanie', band: '#d8702a' },
   { kind: 'sailor', suit: '#2b3d78', trim: '#e9ecef', line: '#2b3d78', scarf: '#8a5fd0', skin: '#e6b594', hair: '#9a5426', style: 'bob', eye: '#4b8f86', jaw: 0.2, nose: 0.72, wide: 0.89, lady: 1, hat: 'cap' },
   { kind: 'overall', suit: '#c48a30', trim: '#a0661a', shirt: '#2f3e5c', glove: '#3d6079', cuff: '#b23a26', skin: '#96623f', hair: '#1a1311', style: 'curly', beard: ['goatee'], stubble: 0.25, eye: '#5a3a22', jaw: 0.6, nose: 1.05, wide: 0.97, hat: 'goggles' },
+  { kind: 'overall', suit: '#2b7f78', trim: '#1d5f5a', shirt: '#e6e0d2', glove: '#8a5a33', cuff: '#2a2f33', skin: '#d8a07a', hair: '#8d8a84', style: 'short', beard: ['moustache'], stubble: 0.8, eye: '#5d7f96', jaw: 1, nose: 1.3, wide: 1.06 },
+  { kind: 'overall', suit: '#8d3f5c', trim: '#6c2c45', shirt: '#20262b', glove: '#3a4043', cuff: '#d9c9a0', skin: '#c98f6c', hair: '#191514', style: 'bun', eye: '#6b4a2a', jaw: 0.35, nose: 0.8, wide: 0.93, lady: 1 },
 ];
 
 /** Sculpted head, middle of the head at 0. The eyes are separate so that they can look around. */
 export function sculptHead(P, i) {
-  const g = sculpt('head' + i, { skin: P.skin, hair: P.hair, 'hair:brow': P.brow || P.hair, 'hair:beard': P.beardC || P.hair, 'hair:lash': '#1a1210', 'cloth:hat': P.band || '#e8ebee', 'cloth:band': P.band }), W = [1, 1.03, 0.97, 1.05, 0.97, 0.97][i], r = (P.lady ? 17.4 : 16.4) * 1.17e-3; g.userData.eyes = [];
+  const g = sculpt('head' + i, { skin: P.skin, hair: P.hair, 'hair:brow': P.brow || P.hair, 'hair:beard': P.beardC || P.hair, 'hair:lash': '#1a1210', 'cloth:hat': P.band || '#e8ebee', 'cloth:band': P.band }), W = [1, 1.03, 0.97, 1.05, 0.97, 0.97, 1.06, 0.99][i], r = (P.lady ? 17.4 : 16.4) * 1.17e-3; g.userData.eyes = [];
   for (const s of [-1, 1]) { const e = eyeball(P.eye); e.scale.setScalar(r); e.position.set(s * 30.5 * W * 1.17e-3, 13 * 1.17e-3, -75.5 * 1.17e-3); g.add(e); g.userData.eyes.push(e); } return g;
 }
 // ---------- a whole sailor ----------
 const part = (parent, x, y, z, ...models) => { const p = new THREE.Group(); p.position.set(x, y, z); p.add(...models); parent.add(p); return p; };
 export function buildCrew(name, i, wear = null) {
-  const P = { ...PEOPLE[i % 6], ...wear }, sailor = P.kind === 'sailor', K = P.kind, slim = P.lady ? 0.85 : P.wide, arm = P.lady ? 0.82 : 1, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const C = { cloth: P.suit, 'cloth:shirt': P.shirt, 'cloth:tee': '#eef0ee', 'cloth:flap': P.flap || P.trim, 'cloth:cuff': P.flap || P.trim, 'cloth:scarf': P.scarf, 'cloth:hips': P.suit, leather: P.glove || '#2b2523', 'leather:cuff': P.cuff, skin: P.skin, nail: P.nail, alt: P.line }, S = (n, s = 1, c = C) => sculpt(`${K}-${n}`, c, { mirror: s < 0 }), wide = (o, k = arm) => { o.scale.x *= k; o.scale.z *= k; return o; };
-  body.scale.setScalar([1, 1, 0.95, 1.04, 0.96, 0.98][i % 6]);   // not everyone is the same height
+  const P = { ...PEOPLE[i % 8], ...wear }, sailor = P.kind === 'sailor', K = P.kind, slim = P.lady ? 0.85 : P.wide, arm = P.lady ? 0.82 : 1, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const C = { cloth: P.suit, 'cloth:shirt': P.shirt, looks: P.looks, 'cloth:tee': P.tee ?? '#eef0ee', 'cloth:flap': P.flap || P.trim, 'cloth:cuff': P.flap || P.trim, 'cloth:scarf': P.scarf, 'cloth:hips': P.suit, 'cloth:patch': P.patch, 'leather:boot': P.boot, leather: P.glove || '#2b2523', 'leather:cuff': P.cuff, skin: P.skin, nail: P.nail, alt: P.line }, S = (n, s = 1, c = C) => sculpt(`${K}-${n}`, c, { mirror: s < 0 }), wide = (o, k = arm) => { o.scale.x *= k; o.scale.z *= k; return o; };
+  body.scale.setScalar([1, 1, 0.95, 1.04, 0.96, 0.98, 0.99, 0.97][i % 8]);   // not everyone is the same height
   const torso = S('torso'); torso.scale.set(slim, 1, P.lady ? 0.94 : 1); body.add(torso);
-  const head = new THREE.Group(); head.position.set(0, P.lady ? 1.405 : 1.415, 0.004); const skull = sculptHead(P, i % 6); skull.position.y = 0.186; head.add(skull); head.scale.setScalar(P.lady ? 1.06 : 1.1); body.add(head);
+  const head = new THREE.Group(); head.position.set(0, P.lady ? 1.405 : 1.415, 0.004); const skull = sculptHead(P, i % 8); skull.position.y = 0.186; head.add(skull); head.scale.setScalar(P.lady ? 1.06 : 1.1); body.add(head);
   const armOf = (s) => { const a = part(body, s * 0.205 * slim, 1.372, 0.012, wide(S('up', s))), rest = wide(S('fore', s)); a.elbow = part(a, s * 0.012, -0.28, 0, rest); a.rest = rest; a.fist = wide(S('grip', s)); a.fist.visible = false; a.elbow.add(a.fist); return a; };
   const legOf = (s) => { const a = part(body, s * 0.096 * slim, 0.88, 0.006, wide(S('thigh', s), P.lady ? 0.92 : 1)); a.knee = part(a, 0, -0.42, 0, wide(S('shin', s), P.lady ? 0.92 : 1)); return a; };
-  const fig = { group: g, body, head, eyes: skull.userData.eyes, arms: [armOf(-1), armOf(1)], legs: [legOf(-1), legOf(1)], t: i * 1.7, tag: nameTag(name, CREWC[i % 6]) }; fig.tag.position.y = 2.1; g.add(fig.tag);
+  const fig = { group: g, body, head, eyes: skull.userData.eyes, arms: [armOf(-1), armOf(1)], legs: [legOf(-1), legOf(1)], t: i * 1.7, tag: nameTag(name, CREWC[i % 8]) }; fig.tag.position.y = 2.1; g.add(fig.tag);
   const w = sculpt('wrenchFar'); w.position.set(-0.043 * arm, sailor ? -0.318 : -0.312, -0.2); w.rotation.set(-PI / 2, 0, 0); w.visible = false; fig.arms[1].elbow.add(w); fig.wrench = w;
   // a torpedo is moved on a loading trolley
   const c = torpedoKit(new Kit(0.01), 0, 0.72, -1.25, 2.5, 0.17); c.box('paint', '#b3862a', 0.34, 0.06, 1.5, 0, 0.5, -1.2); for (const z of [-1.75, -0.65]) for (const s of [-1, 1]) { c.rod('metal', '#6a7073', 0.02, [s * 0.14, 0.5, z], [s * 0.2, 0.1, z], 8); c.cyl('paint', '#17191a', 0.08, 0.08, 0.04, s * 0.2, 0.08, z, [0, 0, PI / 2], 16); } c.pipe('metal', '#9da2a4', 0.016, [[-0.2, 0.52, -0.5], [-0.29, 0.965, -0.43], [0.29, 0.965, -0.43], [0.2, 0.52, -0.5]], 8); const held = c.build(); held.visible = false; g.add(held); fig.held = held; return fig;
 }
-export const CREWC = ['#5b82ff', '#e6eaee', '#f0693f', '#62b866', '#a07be6', '#eda62f'];
+export const CREWC = ['#5b82ff', '#e6eaee', '#f0693f', '#62b866', '#a07be6', '#eda62f', '#35b8aa', '#e0668c'];
 
 /** mv: walk speed 0..2, station, carry, work, down, sit: booleans */
 export function animateCrew(f, dt, s) {

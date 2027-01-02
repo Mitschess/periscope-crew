@@ -19,9 +19,9 @@ test('pump, blow, decoy, tubes and torpedoes work from the captain', () => {
   const g = boat(), c = (a, o) => g.input(1, { t: 'conn', a, ...o }); g.sub.depth = 15; g.sub.want = 15; const n = g.sub.cm; c('decoy'); assert.equal(g.sub.cm, n - 1); c('ready', { tube: 1 }); assert.ok(g.sub.tb[1].open); c('fire', { tube: 0, target: 0, off: 0 }); run(g, 5); assert.ok(g.torps.some((q) => q.tube === 0));
   c('silent'); assert.ok(g.sub.silent); c('blow'); assert.equal(g.sub.want, 0);
 });
-test('only the captain, and only inside the boat', () => {
+test('only the captain: inside, on the bridge and on deck', () => {
   const g = boat(1); g.drain(); g.input(1, { t: 'conn', a: 'speed', v: 5 }); assert.ok(said(g, 'deny').length); assert.ok(!g.conn.on);
-  const b = boat(), p = b.players.get(1); p.top = true; b.input(1, { t: 'conn', a: 'depth', v: 40 }); assert.ok(!b.conn.on); p.top = false; p.deck = true; b.input(1, { t: 'conn', a: 'depth', v: 40 }); assert.ok(!b.conn.on);
+  const b = boat(), p = b.players.get(1); p.top = true; b.input(1, { t: 'conn', a: 'speed', v: 2 }); assert.ok(b.conn.on, 'from the bridge');
 });
 test('an order to the crew ends it, and so does leaving', () => {
   const g = boat(); g.input(1, { t: 'conn', a: 'speed', v: 2 }); assert.ok(g.conn.on); g.input(1, { t: 'order', k: 'auto' }); assert.ok(!g.conn.on); g.input(1, { t: 'conn', a: 'speed', v: 3 }); g.removePlayer(1); assert.ok(!g.conn.on);
@@ -43,7 +43,7 @@ test('water in the rooms stays until somebody opens the cabin drain on the surfa
 });
 test('change places with a sailor of the computer', () => {
   const g = boat(); run(g, 6); const p = g.players.get(1), finn = [...g.players.values()].find((q) => q.color === 1); assert.equal(finn.station, 'helm'); g.input(1, { t: 'swap', color: 1 });
-  assert.equal(p.color, 1); assert.equal(p.station, 'helm'); assert.equal(p.name, 'Ana'); assert.equal(g.players.size, 6); const cap = [...g.players.values()].find((q) => q.color === 0); assert.ok(cap.ai); assert.equal(cap.name, 'Marlow'); assert.equal(new Set([...g.players.values()].map((q) => q.color)).size, 6);
+  assert.equal(p.color, 1); assert.equal(p.station, 'helm'); assert.equal(p.name, 'Ana'); assert.equal(g.players.size, 8); const cap = [...g.players.values()].find((q) => q.color === 0); assert.ok(cap.ai); assert.equal(cap.name, 'Marlow'); assert.equal(new Set([...g.players.values()].map((q) => q.color)).size, 8);
   run(g, 5); assert.equal(p.station, 'helm', 'the computer does not take it back'); g.input(1, { t: 'swap', color: 3 }); assert.equal(p.station, 'sonar'); run(g, 8); assert.ok(g.at('helm')?.ai, 'the pilot is back at the wheel');
 });
 test('nobody can take the sailor of a friend, and from deck the old sailor stays inside', () => {

@@ -1,12 +1,13 @@
 // Live instrument screens drawn on 2D canvases.
+import { drawMines } from './minechart.js';
 import { ROADS, TUG_RANGE } from '/shared/harbour.js';
-import { PORT, ROOMS, WORLD_R, groundHeight, wrap, wrap360, bearingTo, SHIP_TYPES, FIRE_LIMIT, PERISCOPE_DEPTH, TAU, WAY_SPEEDS } from '/shared/world.js';
+import { PORT, PORTS, ROOMS, WORLD_R, groundHeight, wrap, wrap360, bearingTo, SHIP_TYPES, FIRE_LIMIT, PERISCOPE_DEPTH, TAU, WAY_SPEEDS, clamp } from '/shared/world.js';
 import { CLASS } from '/shared/ships.js';
-import { hull } from '/shared/boats.js';
+import { BOATS, hull } from '/shared/boats.js';
 import { WINDOW, SLOW, AREA_R, TARGET } from '/shared/strike.js';
 const F = (s, w = 600) => `${w} ${s}px "Barlow Condensed"`, deg = (r) => String(Math.round(wrap360(r) * 180 / Math.PI) % 360).padStart(3, '0');
 import { BORDERS, EDGE, PLACES, coldAt } from '/shared/coast.js';
-import { MISSIONS } from '/shared/missions.js';
+import { jobOf } from '/shared/missions.js';
 import { K } from './keys.js';
 import { drawSonar } from './sonar.js';
 import { MAIN, remember } from './panels.js';
@@ -22,22 +23,25 @@ const draw = {
   ...MAIN,
   sonar: drawSonar,
   nav(g, w, h, s, ui) {
-    const b = s.sub, k = ui.zoom, cx = w / 2, cy = h / 2, P = (x, z) => [cx + (x - b.x) * k, cy + (z - b.z) * k]; g.fillStyle = '#c3d8de'; g.fillRect(0, 0, w, h); const [mx, my] = P(-EDGE, -EDGE); g.imageSmoothingEnabled = true; g.drawImage(chart(), mx, my, EDGE * 2 * k, EDGE * 2 * k);
-    g.strokeStyle = 'rgba(60,70,80,.22)'; g.lineWidth = 2; for (let v = -4600; v <= 4600; v += 200) { const [x, y] = P(v, v); line(g, x, 0, x, h); line(g, 0, y, w, y); } g.strokeStyle = '#a33b2c'; g.setLineDash([16, 12]); g.lineWidth = 4; const [ox, oy] = P(0, 0); arc(g, ox, oy, WORLD_R * k); g.stroke(); g.setLineDash([]); placeNames(g, P, k, w, h, { sea: 'rgba(28,82,120,.8)', land: 'rgba(70,56,30,.85)', town: '#3d3220', border: 'rgba(120,70,40,.55)' }, 1.5);
-    const M = MISSIONS[s.patrol]?.k; if (s.report && M !== 'rescue' && !s.contacts.some((c) => c.type !== 'destroyer')) { const [x, y] = P(s.report.x, s.report.z), r = 160 * k; g.fillStyle = 'rgba(163,59,44,.18)'; arc(g, x, y, r); g.fill(); g.strokeStyle = '#a33b2c'; g.lineWidth = 4; arc(g, x, y, r); g.stroke(); const f = [Math.sin(s.report.h), -Math.cos(s.report.h)]; if (!s.report.still) line(g, x, y, x + f[0] * r * 2, y + f[1] * r * 2); text(g, M === 'hunter' ? 'SUBMARINE REPORTED' : M === 'photo' ? 'SHIP REPORTED' : 'CONVOY REPORTED', x, y - r - 18, 26, '#a33b2c', 'center', 700); }
+    const b = s.sub, k = ui.zoom, cx = w / 2, cy = h / 2, mid = middle(b, 384 / k), P = (x, z) => [cx + (x - mid.x) * k, cy + (z - mid.z) * k]; g.fillStyle = '#c3d8de'; g.fillRect(0, 0, w, h); const [mx, my] = P(-EDGE, -EDGE); g.imageSmoothingEnabled = true; g.drawImage(chart(), mx, my, EDGE * 2 * k, EDGE * 2 * k);
+    g.strokeStyle = 'rgba(60,70,80,.22)'; g.lineWidth = 2; const grid = k > 0.25 ? 200 : 1000; for (let v = -5000; v <= 5000; v += grid) { const [x, y] = P(v, v); line(g, x, 0, x, h); line(g, 0, y, w, y); } g.strokeStyle = '#a33b2c'; g.setLineDash([16, 12]); g.lineWidth = 4; const [ox, oy] = P(0, 0); arc(g, ox, oy, WORLD_R * k); g.stroke(); g.setLineDash([]); placeNames(g, P, k, w, h, { sea: 'rgba(28,82,120,.8)', land: 'rgba(70,56,30,.85)', town: '#3d3220', border: 'rgba(120,70,40,.55)' }, 1.5);
+    const M = jobOf(s)?.k; if (s.report && M !== 'rescue' && M !== 'mystic' && !s.contacts.some((c) => c.type !== 'destroyer')) { const [x, y] = P(s.report.x, s.report.z), r = 160 * k; g.fillStyle = 'rgba(163,59,44,.18)'; arc(g, x, y, r); g.fill(); g.strokeStyle = '#a33b2c'; g.lineWidth = 4; arc(g, x, y, r); g.stroke(); const f = [Math.sin(s.report.h), -Math.cos(s.report.h)]; if (!s.report.still) line(g, x, y, x + f[0] * r * 2, y + f[1] * r * 2); text(g, M === 'hunter' ? 'SUBMARINE REPORTED' : M === 'photo' ? 'SHIP REPORTED' : 'CONVOY REPORTED', x, y - r - 18, 26, '#a33b2c', 'center', 700); }
     if (s.big) { const on = s.big.k !== 'hit', [x, y] = P(s.big.x, s.big.z), [tx, ty] = P(TARGET.x, TARGET.z); g.strokeStyle = g.fillStyle = '#a33b2c'; g.lineWidth = 4; if (on) { g.globalAlpha = 0.14; arc(g, x, y, AREA_R * k); g.fill(); g.globalAlpha = 1; g.setLineDash([14, 10]); arc(g, x, y, AREA_R * k); g.stroke(); line(g, x, y, tx, ty); g.setLineDash([]); text(g, 'LAUNCH AREA', x, y - AREA_R * k - 18, 26, '#a33b2c', 'center', 700); } const r = 20; arc(g, tx, ty, r); g.stroke(); for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(g, tx + a * r * 0.5, ty + c * r * 0.5, tx + a * r * 1.6, ty + c * r * 1.6); text(g, on ? 'TARGET' : 'DESTROYED', tx + 38, ty, 26, '#a33b2c', 'left', 700); }
     for (const q of s.etorps) { const [x, y] = P(q.x, q.z); g.strokeStyle = g.fillStyle = '#d11f10'; g.lineWidth = 4; line(g, x, y, x - Math.sin(q.h) * 30, y + Math.cos(q.h) * 30); arc(g, x, y, 7); g.fill(); }
+    if (s.mys?.wreck) { const w = s.mys.wreck, [x, y] = P(w.x, w.z); g.save(); g.translate(x, y); g.rotate(w.h); g.strokeStyle = '#a5400f'; g.lineWidth = 5; g.beginPath(); g.ellipse(0, 0, 9, 26, 0, 0, 7); g.stroke(); g.restore(); text(g, `${w.name.toUpperCase()}, ${w.men} MEN`, x + 24, y - 20, 24, '#a5400f', 'left', 700); }
+    if (s.mines) drawMines(g, s.mines, P, k, { c: '#b32617', fill: 'rgba(179,38,23,.10)', ball: '#7d1a10', size: 1 }, (t, x, y) => text(g, t, x, y, 24, '#b32617', 'center', 700));
     for (const c of s.rafts) { const [x, y] = P(c.x, c.z); g.strokeStyle = '#c2541c'; g.lineWidth = 4; arc(g, x, y, Math.max(9, 48 * k)); g.stroke(); g.fillStyle = '#c2541c'; arc(g, x, y, 8); g.fill(); text(g, 'LIFE RAFT', x + 16, y - 20, 24, '#a5400f', 'left', 700); }
-    if (s.port) { const [x, y] = P(ROADS.x, ROADS.z), [q, r] = P(PORT.x, PORT.z); g.save(); g.translate(q, r); g.rotate(PORT.h); g.fillStyle = '#5a5f5c'; g.fillRect(6 * k, -46 * k, 18 * k, 108 * k); g.restore(); g.strokeStyle = g.fillStyle = '#14507a'; g.lineWidth = 3; g.setLineDash([6, 7]); arc(g, x, y, TUG_RANGE * k); g.stroke(); g.setLineDash([]); g.lineWidth = 4; arc(g, x, y - 12, 4); g.stroke(); line(g, x, y - 8, x, y + 14); line(g, x - 7, y - 3, x + 7, y - 3); g.beginPath(); g.arc(x, y + 3, 11, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); text(g, 'HOME HARBOUR', x, y + TUG_RANGE * k + 20, 24, '#14507a', 'center', 700); }
+    if (s.port) { const [x, y] = P(ROADS.x, ROADS.z), [q, r] = P(PORT.x, PORT.z); g.save(); g.translate(q, r); g.rotate(PORT.h); g.fillStyle = '#5a5f5c'; g.fillRect(6 * k, -46 * k, 18 * k, 108 * k); g.restore(); g.strokeStyle = g.fillStyle = '#14507a'; g.lineWidth = 3; g.setLineDash([6, 7]); arc(g, x, y, TUG_RANGE * k); g.stroke(); g.setLineDash([]); g.lineWidth = 4; arc(g, x, y - 12, 4); g.stroke(); line(g, x, y - 8, x, y + 14); line(g, x - 7, y - 3, x + 7, y - 3); g.beginPath(); g.arc(x, y + 3, 11, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); if (k > 0.45) text(g, 'THE TUGS WAIT HERE', x, y + TUG_RANGE * k + 20, 22, '#14507a', 'center', 700); } drawPorts(g, P, w, h, BOATS[s.boat]?.nation, s.port?.home || s.port?.call ? s.port.id : '', { friend: '#14507a', foe: '#9a3a2c', to: '#b3520c', halo: '#eef1e6' }, 1.55, k > 0.45 ? s.port?.id : '');
     for (const c of s.crates) { const [x, y] = P(c.x, c.z); g.fillStyle = '#2f7d4f'; g.fillRect(x - 9, y - 9, 18, 18); g.fillStyle = '#fff6e0'; g.fillRect(x - 2, y - 7, 4, 14); g.fillRect(x - 7, y - 2, 14, 4); }
     for (const c of s.contacts) { const [x, y] = P(c.x, c.z), col = WAR(c) ? '#b32617' : c.type ? '#14507a' : '#5b4a72'; g.globalAlpha = 0.4 + c.q * 0.6; g.strokeStyle = g.fillStyle = col; g.lineWidth = 4; line(g, x, y, x + c.vx * 40 * k, y + c.vz * 40 * k); g.save(); g.translate(x, y); g.rotate(Math.atan2(c.vx, -c.vz)); g.beginPath(); g.moveTo(0, -18); g.lineTo(9, 12); g.lineTo(-9, 12); g.fill(); g.restore(); text(g, c.type ? CLASS[c.cls]?.name || SHIP_TYPES[c.type].name : 'Sonar contact', x + 18, y - 14, 24, col, 'left', 700); g.globalAlpha = 1; }
-    drawRoute(g, s, ui, P, cx, cy);
-    g.save(); g.translate(cx, cy); g.rotate(b.h); g.fillStyle = '#153a46'; g.beginPath(); g.moveTo(0, -26); g.quadraticCurveTo(14, -6, 8, 24); g.lineTo(-8, 24); g.quadraticCurveTo(-14, -6, 0, -26); g.fill(); g.strokeStyle = '#153a46'; g.lineWidth = 2; line(g, 0, -28, 0, -70); g.restore();
-    g.fillStyle = 'rgba(245,236,210,.85)'; g.fillRect(w - 250, h - 62, 236, 48); const m = k > 0.5 ? 200 : 400; g.fillStyle = '#153a46'; g.fillRect(w - 236, h - 30, m * k, 6); text(g, m + ' m', w - 30, h - 42, 24, '#153a46', 'right'); text(g, 'N ↑', 40, 40, 38, '#a33b2c', 'left', 700);
+    for (const [q, v, war] of b.heard || []) { const [x, y] = P(b.x, b.z); g.strokeStyle = war ? `rgba(190,40,20,${0.35 + v * 0.5})` : 'rgba(190,120,20,.6)'; g.lineWidth = 3; g.setLineDash([22, 9, 4, 9]); line(g, x, y, x + Math.sin(q) * 2000 * k, y - Math.cos(q) * 2000 * k); g.setLineDash([]); }
+    drawRoute(g, s, ui, P, ...P(b.x, b.z));
+    g.save(); g.translate(...P(b.x, b.z)); g.rotate(b.h); g.fillStyle = '#153a46'; g.beginPath(); g.moveTo(0, -26); g.quadraticCurveTo(14, -6, 8, 24); g.lineTo(-8, 24); g.quadraticCurveTo(-14, -6, 0, -26); g.fill(); g.strokeStyle = '#153a46'; g.lineWidth = 2; line(g, 0, -28, 0, -70); g.restore();
+    g.fillStyle = 'rgba(245,236,210,.85)'; g.fillRect(w - 250, h - 62, 236, 48); const m = k > 0.5 ? 200 : k > 0.2 ? 400 : 1000; g.fillStyle = '#153a46'; g.fillRect(w - 236, h - 30, m * k, 6); text(g, m + ' m', w - 30, h - 42, 24, '#153a46', 'right'); text(g, 'N ↑', 40, 40, 38, '#a33b2c', 'left', 700);
     if (ui.navOn) { g.strokeStyle = '#c0392b'; g.lineWidth = 4; const [x, y] = ui.cur; line(g, x - 18, y, x + 18, y); line(g, x, y - 18, x, y + 18); arc(g, x, y, 11); g.stroke(); }
   },
 };
-const cruise = draw.missile; draw.missile = (g, w, h, s, ui) => (s.big && !['sail', 'hit'].includes(s.big.k) ? launch(g, w, h, s) : cruise(g, w, h, s, ui));
+const cruise = draw.missile; draw.missile = (g, w, h, s, ui) => (s.big && !['sail', 'hit'].includes(s.big.k) ? (g.save(), g.scale(w / 768, h / 576), launch(g, 768, 576, s), g.restore()) : cruise(g, w, h, s, ui));
 /** The missile console during the last job: code, depth, silo, keys */
 function launch(g, w, h, s) {
   const b = s.sub, q = s.big, past = q.k !== 'code', hot = q.k === 'count' || q.k === 'fly', box = (x, y, bw, bh, on, t, c = C.mint) => { g.fillStyle = on ? c : '#101d23'; g.fillRect(x, y, bw, bh); text(g, t, x + bw / 2, y + bh / 2 + 1, 28, on ? '#06140d' : C.dim, 'center', 700); }; clear(g, w, h);
@@ -60,6 +64,14 @@ export function placeNames(g, P, k, w, h, ink, u = 1) {
   for (const q of PLACES) { const sea = q.k === 'sea' || q.k === 'strait', isle = q.k === 'isle', town = q.k === 'town'; if ((town && k < 0.17) || ((isle || q.k === 'strait') && k < 0.115) || (q.k === 'minor' && k < 0.15)) continue; const [x, y] = P(q.x, q.z), s = u * (town || isle ? 15 : Math.min(34, 13 + k * 42)); if (x < -200 || y < -40 || x > w + 200 || y > h + 40) continue; g.font = `${sea ? 'italic 600' : '700'} ${s}px "Barlow Condensed"`; g.letterSpacing = sea || !town ? `${s * 0.16}px` : '0px'; g.textAlign = town ? 'left' : 'center'; g.textBaseline = 'middle'; g.fillStyle = sea ? ink.sea : town ? ink.town : ink.land; if (town) { g.beginPath(); g.arc(x, y, 3.2 * u, 0, TAU); g.fill(); } const X = x + (town ? 8 * u : 0), Y = y + (isle ? 26 * u : 0); if (ink.halo) { g.strokeStyle = ink.halo; g.lineWidth = 3 * u; g.strokeText(q.name, X, Y); } g.fillText(q.name, X, Y); }
   g.restore();
 }
+/** All harbours: an anchor in a ring for ours, a square for theirs. to: the one we sail to. ink: { friend, foe, to, halo } */
+export function drawPorts(g, P, w, h, side, to, ink, u = 1, skip = '') {
+  g.save(); g.lineJoin = 'round'; for (const q of Object.values(PORTS)) { const [x, y] = P(q.x, q.z), own = q.side === side, go = q.id === to, c = go ? ink.to : own ? ink.friend : ink.foe, r = 9 * u; if (x < -60 || y < -40 || x > w + 60 || y > h + 40) continue;
+    g.strokeStyle = g.fillStyle = c; g.lineWidth = 2 * u; if (go) { arc(g, x, y, r * 1.75); g.stroke(); } if (q.id !== skip) { if (own) { g.fillStyle = ink.halo; arc(g, x, y, r); g.fill(); g.stroke(); arc(g, x, y - 4 * u, 1.7 * u); g.stroke(); line(g, x, y - 2 * u, x, y + 5.5 * u); line(g, x - 3 * u, y - u * 0.3, x + 3 * u, y - u * 0.3); g.beginPath(); g.arc(x, y + u, 4.6 * u, 0.12 * Math.PI, 0.88 * Math.PI); g.stroke(); } else { g.fillStyle = ink.halo; g.fillRect(x - 6 * u, y - 6 * u, 12 * u, 12 * u); g.strokeRect(x - 6 * u, y - 6 * u, 12 * u, 12 * u); } }
+    g.font = `700 ${(go ? 17 : 15) * u}px "Barlow Condensed"`; g.textAlign = x > w - 130 * u ? 'right' : 'left'; g.textBaseline = 'middle'; const X = x + (g.textAlign === 'right' ? -1 : 1) * (go ? 20 : 14) * u, Y = y - (PLACES.some((t) => t.k === 'town' && Math.hypot(t.x - q.x, t.z - q.z) < 260) ? 15 * u : 0); g.strokeStyle = ink.halo; g.lineWidth = 3.5 * u; g.strokeText(q.name, X, Y); g.fillStyle = c; g.fillText(q.name, X, Y); } g.restore();
+}
+/** Where the middle of a chart lies: our own boat, and more and more the middle of the sea when you zoom out. half: metres from the middle to the edge */
+export const middle = (b, half) => { const t = Math.min(1, Math.max(0, (half - 1900) / (EDGE - 1900))), k = 1 - t; return { x: b.x * k, z: b.z * k }; };
 /** The captain's route: numbered points, and a card with the depth and speed ordered for each leg. */
 function drawRoute(g, s, ui, P, cx, cy) {
   const b = s.sub, R = s.route, ink = '#a5480a', on = s.plan?.cmd === 'way', pick = Math.min(ui.way ?? 0, R.length - 1); if (!R.length) return;
@@ -75,6 +87,16 @@ export function paintScreen(key, scr, snap, ui) { remember(snap); const c = scr.
 function marks(g, list) {
   for (const m of list) { const s = Math.min(Math.max(22, m.size), g.canvas.height * 0.3); g.strokeStyle = m.hostile ? C.red : C.amber; g.lineWidth = 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.moveTo(m.x + a * s, m.y + b * s * 0.6 - b * 10); g.lineTo(m.x + a * s, m.y + b * s * 0.6); g.lineTo(m.x + a * s - a * 10, m.y + b * s * 0.6); g.stroke(); } text(g, `${m.name}  ${m.range} m`, m.x, m.y - s * 0.6 - 16, 22, m.hostile ? C.red : C.amber, 'center', 700); }
 }
+/** ESM and radar: a small round tube beside the lens, north up. Beams are radars we hear, dots are ships our own radar sees. */
+function radarPicture(g, W, H, left, { b, c }) {
+  const R = clamp(left * 0.42, 74, 150), x = W - Math.max(R + 22, left * 0.5), y = H * 0.42, far = 1500, on = b.rad >= 1, ear = b.esm >= 1, say = (v, to) => (v >= 1 ? 'ON' : v > 0 ? (to ? 'UP…' : 'DOWN…') : 'DOWN'); g.save();
+  g.fillStyle = '#15191b'; arc(g, x, y, R + 11); g.fill(); g.strokeStyle = '#3c4447'; g.lineWidth = 3; arc(g, x, y, R + 10); g.stroke(); const bg = g.createRadialGradient(x, y, 0, x, y, R); bg.addColorStop(0, '#0b2a1f'); bg.addColorStop(1, '#04110c'); g.fillStyle = bg; arc(g, x, y, R); g.fill(); g.beginPath(); g.arc(x, y, R, 0, TAU); g.clip();
+  g.strokeStyle = 'rgba(95,220,160,.25)'; g.lineWidth = 1; for (const q of [1 / 3, 2 / 3]) { arc(g, x, y, R * q); g.stroke(); } line(g, x - R, y, x + R, y); line(g, x, y - R, x, y + R);
+  if (ear) for (const [q, v, war] of b.heard) { g.save(); g.translate(x, y); g.rotate(q); const w = R * (0.05 + v * 0.05), l = g.createLinearGradient(0, 0, 0, -R); l.addColorStop(0, 'rgba(0,0,0,0)'); l.addColorStop(1, war ? 'rgba(255,92,70,.95)' : 'rgba(255,196,92,.8)'); g.fillStyle = l; g.beginPath(); g.moveTo(0, 0); g.lineTo(-w, -R); g.lineTo(w, -R); g.fill(); g.restore(); }
+  if (on) { const a = b.h + b.swept * TAU; const s = g.createConicGradient(a - Math.PI / 2 - 1.1, x, y); s.addColorStop(0, 'rgba(95,240,170,0)'); s.addColorStop(1.1 / TAU, 'rgba(95,240,170,.4)'); s.addColorStop(1.1 / TAU + 0.001, 'rgba(95,240,170,0)'); g.fillStyle = s; arc(g, x, y, R); g.fill(); for (const q of c) { if (q.src === 'sonar' || q.type === 'whale') continue; const d = Math.hypot(q.x - b.x, q.z - b.z) / far * R, e = bearingTo(b.x, b.z, q.x, q.z), age = wrap360(a - e) / TAU; if (d > R) continue; g.fillStyle = `rgba(150,255,200,${1 - age * 0.7})`; arc(g, x + Math.sin(e) * d, y - Math.cos(e) * d, 4.2); g.fill(); } }
+  g.strokeStyle = 'rgba(200,255,225,.7)'; g.lineWidth = 2; line(g, x, y, x + Math.sin(b.h) * R * 0.16, y - Math.cos(b.h) * R * 0.16); g.restore();
+  text(g, 'N', x, y - R - 22, 20, '#9fb0aa', 'center', 700); text(g, `RADAR ${say(b.rad, b.radTo)}`, x - 8, y + R + 32, 20, on ? '#7df0b4' : '#8d9a96', 'right', 700); text(g, `ESM ${say(b.esm, b.esmTo)}`, x + 12, y + R + 32, 20, ear ? '#ffc45c' : '#8d9a96', 'left', 700);
+}
 /** Full-window periscope view: mask, crosshair, bearing tape and ship marks. */
 export function paintScope(g, W, H, o) {
   g.clearRect(0, 0, W, H); const cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.47; g.fillStyle = '#030506'; 
@@ -83,6 +105,7 @@ export function paintScope(g, W, H, o) {
     g.strokeStyle = 'rgba(10,16,18,.8)'; g.lineWidth = 2; line(g, cx - 16, cy, cx + 16, cy); line(g, cx, cy - 16, cx, cy + 16); text(g, deg(o.bearing) + '°', cx, cy + R * 0.72, 32, '#fff', 'center', 700); text(g, `${o.zoom.toFixed(1)}×`, cx, cy + R * 0.72 + 32, 24, '#fff', 'center'); return; }
   g.beginPath(); g.rect(0, 0, W, H); g.arc(cx, cy, r, 0, TAU, true); g.fill();
   const v = g.createRadialGradient(cx, cy, r * 0.72, cx, cy, r); v.addColorStop(0, 'rgba(4,9,11,0)'); v.addColorStop(1, 'rgba(4,9,11,.85)'); g.fillStyle = v; arc(g, cx, cy, r + 2); g.fill();
+  if (o.radar) radarPicture(g, W, H, cx - r, o.radar);
   if (o.dead) { g.fillStyle = 'rgba(4,9,11,.93)'; arc(g, cx, cy, r + 2); g.fill(); text(g, o.dead, cx, cy, 34, C.amber, 'center', 700); return; }
   g.strokeStyle = g.fillStyle = 'rgba(10,20,22,.85)'; g.lineWidth = 2; line(g, cx - r, cy, cx - 14, cy); line(g, cx + 14, cy, cx + r, cy); line(g, cx, cy - r, cx, cy - 14); line(g, cx, cy + 14, cx, cy + r); for (let i = 1; i < 13; i++) for (const s of [-1, 1]) { const q = i * r / 13, l = i % 4 ? 7 : 15; line(g, cx + s * q, cy - l, cx + s * q, cy + l); if (i % 4 === 0) line(g, cx - l, cy + s * q, cx + l, cy + s * q); }
   marks(g, o.marks);

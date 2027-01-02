@@ -4,6 +4,8 @@ import { puffTexture } from './ocean.js';
 import { seaCore, seaUniforms } from './sea/water.js';
 import { bubbleTexture } from './sea/bubbles.js';
 import { hull, halfAt } from '/shared/boats.js';
+/** What comes out of the funnels: colour and thickness. Gas turbines are nearly clean, old steam plants and diesels are not, a reactor makes none */
+const TURBINE = ['#8f9193', 0.2], STACK = { ford: null, nimitz: null, zumwalt: ['#a3a5a6', 0.12], kuznetsov: ['#1f1d1b', 0.46], sovremenny: ['#454039', 0.3], kirov: ['#6d6c69', 0.27], slava: ['#5b5955', 0.32], udaloy: ['#5f5d59', 0.29], krivak: ['#5b5955', 0.31], tarantul: ['#56534d', 0.33], stereg: ['#66645f', 0.27], gorshkov: ['#75746f', 0.22], freedom: ['#7c7c7a', 0.24], independence: ['#7c7c7a', 0.24] }, DIESEL = ['#4a4744', 0.34], WARSHIP = new Set(['burke', 'tico', 'spruance', 'perry']);
 const C = new THREE.Color(), R = (a, b) => a + Math.random() * (b - a);
 export class Pool {
   constructor(scene, map, add, MAX = 1100) { this.max = MAX;
@@ -20,13 +22,13 @@ export class Pool {
   update(dt, cam) {
     const P = this.p; let n = 0; for (const q of P) { q.life -= dt; if (q.life <= 0) continue; P[n++] = q; q.vy -= q.g * dt; const k = Math.max(0, 1 - q.drag * dt); q.vx *= k; q.vy *= k; q.vz *= k; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.s += q.grow * dt; q.r += q.w * dt; if (q.om) { const c = Math.cos(q.om * dt), s = Math.sin(q.om * dt), dx = q.x - q.cx, dz = q.z - q.cz, k = 1 + (q.out || 0) * dt; q.x = q.cx + (dx * c - dz * s) * k; q.z = q.cz + (dx * s + dz * c) * k; q.om *= 1 - 0.3 * dt; } if (q.top && q.y > -0.4) q.life = Math.min(q.life, 0.15); if (q.sea && q.y < 0) q.life = Math.min(q.life, 0.12); } P.length = n;
     if (cam) { for (const q of P) q.d = (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2; P.sort((a, b) => b.d - a.d); }
-    for (let i = 0; i < n; i++) { const q = P[i], u = q.life / q.max; this.a.setXYZW(i, q.x, q.y, q.z, q.s); this.b.setXYZW(i, q.cr, q.cg, q.cb, q.a * Math.min(1, u * 1.8) * Math.min(1, (1 - u) * 12 + 0.2)); this.c.setX(i, q.r); } this.g.instanceCount = n; this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;
+    for (let i = 0; i < n; i++) { const q = P[i], u = q.life / q.max; this.a.setXYZW(i, q.x, q.y, q.z, q.s); this.b.setXYZW(i, q.cr, q.cg, q.cb, q.soft ? q.a * Math.pow(u, 1.7) * Math.min(1, (1 - u) * 40 + 0.5) : q.a * Math.min(1, u * 1.8) * Math.min(1, (1 - u) * 12 + 0.2)); this.c.setX(i, q.r); } this.g.instanceCount = n; this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;
   }
 }
 export class FX {
-  constructor(scene) { const puff = puffTexture(true); this.lit = new Pool(scene, puff, false, 1300); this.hot = new Pool(scene, puff, true, 700); this.air = new Pool(scene, bubbleTexture(), false, 2600); this.all = [this.lit, this.hot, this.air]; this.jobs = []; }
-  light(env) { const m = env.mood, k = env.under; this.env = env; this.lit.u.light.value.copy(m.sun).multiplyScalar(0.19 * m.sunI).add(C.copy(m.hor).multiplyScalar(0.68)).lerp(C.copy(env.U.uFogCol.value).multiplyScalar(1.7), k); this.air.u.light.value.copy(this.lit.u.light.value); this.hot.u.light.value.setScalar(Math.min(1, 1.7 / env.exposure)); for (const p of this.all) { p.u.wet.value = 1; p.u.fogC.value.copy(env.scene.fog.color); p.u.fogD.value = env.scene.fog.density; } }
-  update(dt, cam) { for (let i = this.jobs.length; i--;) { const j = this.jobs[i]; j.t -= dt; j.f(dt, j); if (j.t <= 0) this.jobs.splice(i, 1); } if (this.env) this.boat(dt, cam); this.lit.update(dt, cam); this.hot.update(dt); this.air.update(dt); }
+  constructor(scene) { const puff = puffTexture(true); this.lit = new Pool(scene, puff, false, 1300); this.hot = new Pool(scene, puff, true, 700); this.air = new Pool(scene, bubbleTexture(), false, 2600); this.haze = new Pool(scene, puff, false, 1000); this.all = [this.haze, this.lit, this.hot, this.air]; this.jobs = []; }
+  light(env) { const m = env.mood, k = env.under; this.env = env; this.lit.u.light.value.copy(m.sun).multiplyScalar(0.19 * m.sunI).add(C.copy(m.hor).multiplyScalar(0.68)).lerp(C.copy(env.U.uFogCol.value).multiplyScalar(1.7), k); this.air.u.light.value.copy(this.lit.u.light.value); this.haze.u.light.value.copy(this.lit.u.light.value); this.hot.u.light.value.setScalar(Math.min(1, 1.7 / env.exposure)); for (const p of this.all) { p.u.wet.value = 1; p.u.fogC.value.copy(env.scene.fog.color); p.u.fogD.value = env.scene.fog.density; } }
+  update(dt, cam) { for (let i = this.jobs.length; i--;) { const j = this.jobs[i]; j.t -= dt; j.f(dt, j); if (j.t <= 0) this.jobs.splice(i, 1); } if (this.env) this.boat(dt, cam); this.haze.update(dt, cam); this.lit.update(dt, cam); this.hot.update(dt); this.air.update(dt); }
   /** What our own boat does to the water: cavitation behind the pump-jet, air leaving the tanks, spray at the bow, spindrift in a storm. */
   boat(dt, cam) {
     const e = this.env, b = e.raw[0]; if (!b || e.hidden) { this.was = null; return; } const y = b.y ?? e.hullY, s = Math.abs(b.sp), fx = Math.sin(b.h), fz = -Math.cos(b.h), rate = this.was == null || dt <= 0 ? 0 : (y - this.was) / dt, up = this.up = (this.up || 0) + ((Math.abs(rate) > 12 ? 0 : rate) - (this.up || 0)) * Math.min(1, dt * 3), due = (k, n) => { this[k] = (this[k] || 0) + n * dt; const c = Math.floor(this[k]); this[k] -= c; return Math.min(c, 30); }; this.was = y;
@@ -40,6 +42,11 @@ export class FX {
       const wet = depth < 1.6 ? Math.min(1, Math.max(0, (s - 1.5) / 6)) * (0.6 + 0.5 * e.amp) : 0; for (let i = due('dS', 60 * wet); i--;) { const r = Math.random() < 0.5 ? -1 : 1, a = hull.bow - R(1.5, 11), w = halfAt(1.9, -a) + 0.9, x = b.x + fx * (a + mid) - fz * r * w, z = b.z + fz * (a + mid) + fx * r * w; this.lit.add({ x, y: e.height(x, z, e.U.uTime.value) * 0.6 + 0.1, z, vx: -fz * r * R(0.6, 2.6) + fx * s * 0.4, vy: R(0.8, 3.4) * (0.5 + wet), vz: fx * r * R(0.6, 2.6) + fz * s * 0.4, g: 6, drag: 0.5, s: R(0.06, 0.24), grow: R(0.4, 1.1), life: R(0.35, 0.8), a: R(0.06, 0.18), c: '#f2f7f8', sea: true }); }
       if (e.amp > 1.7 && cam) for (let i = due('dW', 46 * (e.amp - 1.5)); i--;) { const a = R(0, 6.28), d = R(4, 75), x = cam.x + Math.cos(a) * d, z = cam.z + Math.sin(a) * d, h = e.height(x, z, e.U.uTime.value); if (h < 0.42 * e.amp) continue; const v = R(6, 12); this.lit.add({ x, y: h + 0.1, z, vx: -0.86 * v, vy: R(0.3, 1.6), vz: -0.51 * v, g: 1.6, drag: 0.5, s: R(0.12, 0.45), grow: R(0.8, 1.8), life: R(0.6, 1.5), a: R(0.06, 0.2), c: '#e9eff1' }); }
     }
+  }
+  /** Exhaust of one funnel: hot and dark at the mouth, then bent aft by wind and speed until it thins out. f: the way she goes, v: her speed, far: how far away she is */
+  exhaust(k, x, y, z, f, v, far, dt) {
+    const q = k in STACK ? STACK[k] : WARSHIP.has(k) ? TURBINE : DIESEL; if (!q || Math.random() > dt * (far < 260 ? 15 : far < 700 ? 8 : 4)) return; const big = far < 260 ? 1 : far < 700 ? 1.35 : 1.9, work = 0.6 + 0.4 * Math.min(1, Math.abs(v) / 9), e = R(0.8, 1.15);
+    this.haze.add({ x: x + R(-0.25, 0.25), y: y + 0.2, z: z + R(-0.25, 0.25), vx: f.x * v * 0.4 - 1.5 + R(-0.35, 0.35), vy: R(3.2, 4.8) * (0.7 + 0.3 * work), vz: f.z * v * 0.4 - 0.9 + R(-0.35, 0.35), g: 0.42, drag: 0.1, s: R(0.6, 0.85) * big, grow: R(0.7, 1.15) * big, life: R(6, 10), a: Math.min(0.8, q[1] * work * e * 1.45), soft: true, c: q[0] });
   }
   column(x, z, s = 1) { // water thrown up by an explosion
     for (let i = 0; i < 70 * s; i++) { const a = R(0, 6.28), v = R(0, 5) * s, up = R(6, 30) * Math.sqrt(s); this.lit.add({ x: x + Math.cos(a) * s, y: 0, z: z + Math.sin(a) * s, vx: Math.cos(a) * v, vy: up, vz: Math.sin(a) * v, g: 13, drag: 0.15, s: R(0.8, 2.4) * s, grow: 2.2 * s, life: R(1.6, 3.6), a: 0.75, c: '#f3f7f8', sea: true }); }
