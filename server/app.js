@@ -7,7 +7,7 @@ import { FILES } from '../tools/build/files.js';
 
 const env = process.env, home = path.join(env.LOCALAPPDATA || env.TEMP || '.', 'Periscope Crew');
 const BROWSERS = ['Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe'].flatMap((p) => [env['ProgramFiles(x86)'], env.ProgramFiles, env.LOCALAPPDATA].filter(Boolean).map((d) => path.join(d, p)));
-const message = (text) => execFile('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('${text.replaceAll("'", "''")}', 'Periscope Crew')`], () => process.exit(1));
+const message = (text) => execFile('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('${text.replaceAll("'", "''")}', 'Periscope Crew')`], { windowsHide: true }, () => process.exit(1));
 
 /** Opens the game without tabs or an address bar, on the fast graphics card. Resolves when the window is closed. */
 function openWindow(url, profile) {

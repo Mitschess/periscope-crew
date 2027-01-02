@@ -1,31 +1,36 @@
 // The patrols that are not a convoy, and the enemy submarine.
-import { clamp, wrap, fwd, bearingTo, turnToward, wrap360, groundHeight, SHIP_TYPES, WORLD_R, DOORS } from '../shared/world.js';
+import { clamp, wrap, fwd, bearingTo, turnToward, wrap360, groundHeight, WORLD_R, DOORS, PORT } from '../shared/world.js';
 import { MISSIONS, TRAINING, PHOTO_RANGE, RAFT_RANGE, RAFT_SPEED } from '../shared/missions.js';
+import { CLASS, classOf, pickClass } from '../shared/ships.js';
+import { Strike, launchArea } from './strike.js';
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** Work is out at sea: this far from the home harbour */
+export const FAR = 2000, offPort = (g, x, z) => (g.harbour ? Math.hypot(x - PORT.x, z - PORT.z) : 1e9);
 /** A place in deep water, near..far metres from the boat, with room to move around it. */
 function place(g, near, max, room = 220) {
   const s = g.sub; let x = s.x, z = s.z;
-  for (let i = 0; i < 500; i++) { const a = g.rng() * 6.283, d = g.rand(near, max) + i * 0.5; x = s.x + Math.sin(a) * d; z = s.z + Math.cos(a) * d; if (Math.hypot(x, z) < WORLD_R * 0.9 && g.clearWater(x, z, room) && g.clearWater(x, z, room * 0.5)) break; }
+  const home = offPort(g, s.x, s.z) < 700 ? FAR - near : 0; for (let i = 0; i < 900; i++) { const a = g.rng() * 6.283, d = g.rand(near, max) + home + i * 0.5; x = s.x + Math.sin(a) * d; z = s.z + Math.cos(a) * d; if (Math.hypot(x, z) < WORLD_R * 0.9 && offPort(g, x, z) > FAR - i && g.clearWater(x, z, room) && g.clearWater(x, z, room * 0.5)) break; }
   return { x, z };
 }
-function vessel(g, type, x, z, h, more) { const T = SHIP_TYPES[type], q = { id: g.nextId++, type, x, z, h, speed: 0, hp: T.hp, sink: 0, alert: 0, lx: 0, lz: 0, panic: 0, gunT: 4, dropT: 0, pingT: 2, mode: 'escort', zig: 0, ahead: 0, side: 0, list: 0, trim: 0, ...more }; g.ships.push(q); return q; }
+export function vessel(g, type, x, z, h, more) { const id = g.nextId++, cls = more?.cls ?? pickClass(type, g.patrol, id, g.salt), T = CLASS[cls], q = { id, type, cls, x, z, h, speed: 0, hp: T.hp, sink: 0, alert: 0, lx: 0, lz: 0, panic: 0, gunT: 4, dropT: 0, pingT: 2, mode: 'escort', zig: 0, ahead: 0, side: 0, list: 0, trim: 0, ...more }; g.ships.push(q); return q; }
 /** Guards that walk a ring around a point, starting on the far side of it. */
 const guard = (g, c, n, r, swing = 0) => { for (let i = 0; i < n; i++) { const a = bearingTo(c.x, c.z, g.sub.x, g.sub.z) + Math.PI + g.rand(-0.5, 0.5) + (n > 1 ? (i - 0.5) * 2.4 : 0); vessel(g, 'destroyer', c.x + Math.sin(a) * r, c.z - Math.cos(a) * r, a + Math.PI / 2, { ring: { a, r, r0: r, swing } }); } };
 export function hunter(g, c) { return vessel(g, 'hunter', c.x, c.z, g.rng() * 6.28, { y: -34, dep: 34, depT: 20, torpT: 20, home: { x: c.x, z: c.z } }); }
 
 export function begin(g, again) {
   const M = MISSIONS[g.patrol]; g.rafts = []; g.shots = [];
+  if (M.k === 'strike') { const c = launchArea(g); g.strike = new Strike(g, c.x, c.z); g.convoy = { h: 0, v: 0 }; g.anchor = { ...c }; g.report = null; return; }
   const c = place(g, ...(M.k === 'rescue' ? [620, 740, 260] : M.k === 'photo' ? [650, 800, 380] : [600, 760, 260]));
   g.convoy = { h: 0, v: 0 }; g.anchor = { ...c }; g.report = { x: Math.round(c.x + g.rand(-60, 60)), z: Math.round(c.z + g.rand(-60, 60)), h: 0, still: true };
   if (M.k === 'rescue') { for (let i = 0, a = g.rng() * 6.28; i < g.goal - g.killed; i++, a += 2.09) g.rafts.push({ id: g.nextId++, x: c.x + Math.sin(a) * g.rand(60, 130), z: c.z + Math.cos(a) * g.rand(60, 130), k: 0 }); guard(g, c, 1, 520, 130); }
-  if (M.k === 'photo') { vessel(g, 'tanker', c.x, c.z, g.rng() * 6.28, { v: 0, prize: true }); guard(g, c, 2, 430); }
+  if (M.k === 'photo') { vessel(g, 'tanker', c.x, c.z, g.rng() * 6.28, { v: 0, prize: true, cls: 'lng' }); guard(g, c, 2, 430); }
   if (M.k === 'hunter') hunter(g, c);
   if (again) g.emit('patrol', { n: g.patrol, k: M.k, goal: g.goal, again: true, weather: g.weather.name });
 }
 
 export function step(g, dt) {
-  const M = MISSIONS[g.patrol], s = g.sub;
+  const M = MISSIONS[g.patrol], s = g.sub; g.strike?.step(dt);
   if (M.k === 'rescue') for (let i = g.rafts.length - 1; i >= 0; i--) {
     const q = g.rafts[i], near = s.depth < 2 && far(q, s) < RAFT_RANGE, ok = near && Math.abs(s.speed) < RAFT_SPEED; q.fast = near && !ok; q.k = clamp(q.k + (ok ? dt / 5 : -dt / 8), 0, 1);
     if (q.k >= 1) { g.rafts.splice(i, 1); g.killed++; g.emit('raft', { left: g.rafts.length }); g.log('Survivors are aboard', 'good'); }
@@ -44,7 +49,7 @@ export function photo(g, sh, d, p) {
 
 /** The enemy submarine: patrols, listens, shoots, and dodges what comes back. */
 export function stepHunter(g, sh, d, dt) {
-  const s = g.sub, play = g.phase === 'play', T = SHIP_TYPES.hunter; let speed = T.speed, turn = 0.1;
+  const s = g.sub, play = g.phase === 'play', T = classOf(sh); let speed = T.speed, turn = 0.1;
   const hear = (s.noise ?? 100) * 2.3 * g.skill * (sh.speed > 4.5 ? 0.6 : 1) * (g.harbour?.safe ? 0 : 1); sh.alert = clamp(sh.alert + (play && d < hear ? 0.16 * (1.2 - d / hear) : -0.02) * dt, 0, 1.3);
   if (sh.alert > 0.5) { const e = 25 + d * 0.1; if (!(sh.fixT > g.time)) { sh.fixT = g.time + 4; sh.lx = s.x + g.rand(-e, e); sh.lz = s.z + g.rand(-e, e); } }
   const torp = g.torps.find((q) => far(q, sh) < 260); let want;
@@ -66,13 +71,13 @@ export class Training {
     const g = this.g, s = g.sub, id = TRAINING[this.i].id; this.t = 0;
     if (id === 'course') this.h = wrap360(Math.round((s.h + 1) * 18 / Math.PI) * Math.PI / 18);
     if (id === 'mark' || id === 'shoot') this.ship();
-    if (id === 'load' && s.tubes.every(Boolean)) { s.tubes[0] = 0; Object.assign(s.tb[0], { step: 1, k: 0 }); } if (id === 'load') this.had = s.tubes.filter(Boolean).length;
-    if (id === 'leak') { g.addHazard('leak', 5); s.water[1] = Math.max(s.water[1], 0.05); }
+    if (id === 'load' && s.tubes.every(Boolean)) { s.tubes[0] = 0; Object.assign(s.tb[0], { step: 1, k: 0, water: 1, vent: 0, drain: 0 }); } if (id === 'load') this.had = s.tubes.filter(Boolean).length;
+    if (id === 'leak') { g.addHazard('leak', 5); s.water[1] = Math.max(s.water[1], 0.012); }
     if (id === 'battle' && s.battle) g.battle(false);
     if (id === 'decoy') this.shot();
     if (id === 'end') { g.etorps = []; if (s.battle) g.battle(false); }
   }
-  ship() { const g = this.g, s = g.sub; if (g.ships.some((q) => !q.sink)) return; const b = s.h + g.pick([-0.35, 0.35]), f = fwd(b); g.convoy = { h: b + 1.4, v: 1.5 }; vessel(g, 'cargo', s.x + f.x * 400, s.z + f.z * 400, b + 1.4, { speed: 1.5, v: 1.5 }); }
+  ship() { const g = this.g, s = g.sub; if (g.ships.some((q) => !q.sink)) return; const b = s.h + g.pick([-0.35, 0.35]), f = fwd(b); g.convoy = { h: b + 1.4, v: 1.5 }; vessel(g, 'cargo', s.x + f.x * 400, s.z + f.z * 400, b + 1.4, { speed: 1.5, v: 1.5, cls: 'container' }); }
   shot() { const g = this.g, s = g.sub, f = fwd(s.h + 1.5); g.launchEnemyTorp({ x: s.x + f.x * 430, z: s.z + f.z * 430, lx: s.x, lz: s.z }); }
   done() {
     const g = this.g, s = g.sub, by = (st) => { const p = g.at(st); return p && !p.ai; };

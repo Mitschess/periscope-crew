@@ -1,7 +1,10 @@
 // Sky, sun, sea, islands and the underwater world.
 // The sky with its clouds is rendered into a cube map when the weather changes; the sea and every metal surface reflect that map.
 import * as THREE from 'three';
-import { ISLANDS, PORT, groundHeight, waveHeight } from '/shared/world.js';
+import { PORT, groundHeight, waveHeight } from '/shared/world.js';
+import { EDGE, coldAt, shoreMap } from '/shared/coast.js';
+import { Land } from './land.js';
+const _mid = new THREE.Vector3(), _dir = new THREE.Vector3(), _ax = new THREE.Vector3(), _ay = new THREE.Vector3();
 import { toPort } from '/shared/harbour.js';
 import { rnd, noise, fbm, surface, mergeGeometries } from './kit.js';
 import { SEA, seaUniforms, seaCore, seaFrag, glslWaves, glslSlope } from './sea/water.js';
@@ -21,6 +24,8 @@ const MOODS = [
   { zen: C('#0b1a33', 0.28), hor: C('#22385a', 0.3), sun: C('#bcd0f2'), sunI: 0.75, el: 0.55, az: -0.6, cover: 0.36, lit: C('#8ba3c8', 0.34), shade: C('#141d30', 0.4), water: C('#061420', 0.35), scat: C('#1c4250', 0.08), fog: 0.0006, exposure: 1.9, glow: 0.35, night: 1, wet: W3(0.0040, 0.0200, 0.0390), day: W3(0.105, 0.028, 0.020), see: W3(0.060, 0.0190, 0.0155), ray: 0.5, dim: 0.5 },
 ];
 const MAX_HULLS = 12;
+/** Distance to the shore for the water: breakers and the pale shelf */
+function coastTexture() { const { data, n } = shoreMap, h = new Uint16Array(data.length); for (let i = 0; i < h.length; i++) h[i] = THREE.DataUtils.toHalfFloat(data[i]); const t = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 
 const skyGen = /* glsl */`
 uniform vec3 uZen,uHor,uSun,uSunDir,uLit,uShade,uWater; uniform float uCover,uGlow; varying vec3 vD;
@@ -47,7 +52,7 @@ void main(){ vec3 d=normalize(vD); float u=seaUnder(d); if(u>.5){ if(d.y>.03&&uS
   if(uNight<.5) c+=uSun*uSunI*4.*smoothstep(.99988,.99993,s)*veil;
   else { float r=length(cross(d,uSunDir)); if(s>0.&&r<.02){ vec3 q=d*90.; float cr=.8+.2*sin(q.x*7.+sin(q.y*9.))*sin(q.z*8.); c+=vec3(.95,.97,1.)*1.3*cr*smoothstep(.0165,.0155,r); }
     vec3 g=d*230.,i=floor(g); float q=h(i); vec2 w=fract(g.xy)-.5; float z=fract(g.z)-.5; c+=vec3(.8,.9,1.)*step(.9972,q)*smoothstep(.16,.0,length(vec3(w,z)))*(.35+.9*fract(q*777.))*smoothstep(.03,.3,d.y)*smoothstep(.055,.02,lum); }
-  c=mix(c,uSea[8].rgb,smoothstep(-.001,-.004,d.y)); gl_FragColor=vec4(c,1.); ${OUT} }`;
+  float rim=max(seaCam.y,0.)/4300.; c=mix(c,uSea[8].rgb,smoothstep(-.001,-.004,d.y+rim)); gl_FragColor=vec4(c,1.); ${OUT} }`;
 
 const turn = 'mat2(.8,.6,-.6,.8)';
 const oceanVert = /* glsl */`
@@ -59,7 +64,7 @@ void main(){ vec2 p=position.xz+uCam.xz; float l=length(position.xz), far=1.-smo
   vW=vec3(p.x,(vH*uAmp+s*(.35+.65*uAmp))*far*calm,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const oceanFrag = /* glsl */`
 ${seaCore}${seaFrag} uniform float uTime,uAmp,uFog,uNight,uSunI; uniform vec3 uCam,uWater,uScat,uHor,uSun,uSunDir; uniform samplerCube uSky; uniform sampler2D uWav,uBig,uSmall;
-uniform vec3 uIsl[${ISLANDS.length}]; uniform vec4 uHull[${MAX_HULLS}]; uniform vec4 uDim[${MAX_HULLS}]; uniform int uHulls;
+uniform sampler2D uCoast; uniform vec4 uHull[${MAX_HULLS}]; uniform vec4 uDim[${MAX_HULLS}]; uniform int uHulls;
 varying vec3 vW; varying float vH;
 vec2 slope(vec2 p){ vec2 g=vec2(0.); float c; ${glslSlope} return g; }
 void main(){
@@ -84,7 +89,7 @@ void main(){
   vec2 sh=normalize(uSunDir.xz+1e-4); float thick=smoothstep(.3,1.15,crest+a.b*.45), back=pow(max(dot(-V.xz,sh),0.),2.)*(1.-abs(V.y));
   vec3 body=uSea[8].rgb*(.62+.38*nv)+uScat*((.07+.5*back+.16*max(0.,dot(n,uSunDir)))*(.25+1.05*thick)+.55*back*max(0.,dot(g,-sh))*thick);      // light shines through the tops of the waves
   float shore=0.,shelf=0.;
-  for(int i=0;i<${ISLANDS.length};i++){ float d=length(p-uIsl[i].xy)/uIsl[i].z; if(d>1.8) continue; shelf=max(shelf,1.-smoothstep(1.02,1.55,d)); float w=d*9.-uTime*.16+lazy.b*.12; shore=max(shore,(1.-smoothstep(1.02,1.22,d))*pow(.5+.5*sin(w*6.283),3.)); }
+  { float sd=-texture2D(uCoast,((p+${EDGE}.)/${shoreMap.cell}.+.5)/${shoreMap.n}.).r; if(sd<100.){ shelf=1.-smoothstep(2.4,66.,sd); float w=sd*.075-uTime*.16+lazy.b*.12; shore=(1.-smoothstep(2.4,26.,sd))*pow(.5+.5*sin(w*6.283),3.); } }   // metres off the shore
   { vec2 hq=p-vec2(${PORT.x.toFixed(2)},${PORT.z.toFixed(2)}); float hx=hq.x*${Math.cos(PORT.h).toFixed(5)}+hq.y*${Math.sin(PORT.h).toFixed(5)}, hz=abs(-hq.x*${Math.sin(PORT.h).toFixed(5)}+hq.y*${Math.cos(PORT.h).toFixed(5)}-8.), hb=smoothstep(-100.,-75.,hx)*(1.-smoothstep(76.,100.,hz)); shore*=1.-hb; shelf*=1.-hb; }
   body=mix(body,uScat*.9+uSea[8].rgb*.8,shelf*.45);
   float clear=(1.-F)*max(exp(-dist*.006),shelf*.5); vec3 col=body*(1.-F-clear)+sky*F;      // what lies below shows through the rest
@@ -131,7 +136,7 @@ export class Environment {
     const G = this.G = { uZen: { value: m.zen }, uHor: { value: m.hor }, uSun: { value: m.sun }, uSunDir: { value: this.sunDir }, uLit: { value: m.lit }, uShade: { value: m.shade }, uWater: { value: m.water }, uCover: { value: 0.4 }, uGlow: { value: 1 } };
     this.skyScene = new THREE.Scene(); this.skyScene.add(new THREE.Mesh(new THREE.SphereGeometry(5, 32, 24), new THREE.ShaderMaterial({ uniforms: G, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: skyGen })));
     const U = this.U = { ...G, uTime: { value: 0 }, uAmp: { value: 1 }, ...seaUniforms, uCam: { value: new THREE.Vector3() }, uFog: { value: 0.0004 }, uNight: { value: 0 }, uUnder: { value: 0 }, uSunI: { value: 4 }, uScat: { value: m.scat }, uFogCol: { value: new THREE.Color() }, uSky: { value: this.cube.texture }, uWav: { value: waveTexture() },
-      uIsl: { value: ISLANDS.map((i) => new THREE.Vector3(i.x, i.z, i.r)) }, uHull: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4()) }, uDim: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4()) }, uHulls: { value: 0 } };
+      uCoast: { value: coastTexture() }, uHull: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4()) }, uDim: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4()) }, uHulls: { value: 0 } };
     this.waves = new Waves(renderer); U.uBig = this.waves.uBig; U.uSmall = this.waves.uSmall; SEA[42] = CAUSTIC; this.shafts = new Shafts(renderer, scene, this.waves.net.texture); this.raw = []; this.bent = new THREE.Vector3(0, 1, 0);
     // polar grid: fine near the camera, coarse at the horizon
     const rings = 290, segs = 250, pos = [0, 0, 0], idx = []; for (let r = 1; r <= rings; r++) { const d = 0.5 * r + Math.pow(r / rings, 4.2) * 4600; for (let s = 0; s < segs; s++) { const a = (s / segs) * Math.PI * 2; pos.push(Math.cos(a) * d, 0, Math.sin(a) * d); } }
@@ -141,7 +146,7 @@ export class Environment {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(4600, 32, 20), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fragmentShader: skyFrag, vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }' })); this.sky.frustumCulled = false; this.sky.renderOrder = 1; scene.add(this.sky);
     const lip = new THREE.PlaneGeometry(2, 2); this.lip = new THREE.Mesh(lip, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ gl_Position=vec4(position.xy,0.,1.); vec4 q=inverse(projectionMatrix)*vec4(position.xy,1.,1.); vD=(q.xyz/q.w)*mat3(viewMatrix); }',
       fragmentShader: `${seaCore} uniform vec3 uHor; varying vec3 vD; void main(){ vec3 l=seaCam+normalize(vD)*.45; float e=l.y-seaWaves(l.xz)+.004*sin(l.x*31.+seaT*3.)*sin(l.z*27.-seaT*2.), dark=smoothstep(-.05,-.004,e)*smoothstep(.006,.0,e), lit=smoothstep(-.004,.004,e)*smoothstep(.022,.006,e); gl_FragColor=vec4(mix(uSea[8].rgb*.5,uHor,lit/(lit+dark+1e-4)),max(dark*.55,lit*.4)); ${OUT} }` })); this.lip.frustumCulled = false; this.lip.renderOrder = 9; this.lip.visible = false; scene.add(this.lip);
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const sc = this.sun.shadow.camera; sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.far = 320; this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.09;
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.radius = 1.6; const sc = this.sun.shadow.camera; sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.far = 320; this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.09;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x223344, 0); scene.add(this.sun, this.sun.target, this.hemi); scene.fog = new THREE.FogExp2(0xffffff, 0.0005);
     this.buildLand(); this.buildDeep(); this.apply(1); this.bake(true);
   }
@@ -149,23 +154,21 @@ export class Environment {
   buildLand() {
     const rock = surface(512, 9, (u, v) => { const a = fbm(u, v, 5, 7, 700), b = 1 - Math.abs(fbm(u, v, 9, 5, 710) * 2 - 1); return [0.55 + a * 0.35 + b * 0.18, a * 0.7 + b * 0.5, 0.86 + a * 0.12]; });
     const mat = new THREE.MeshStandardMaterial({ ...rock, vertexColors: true, metalness: 0, normalScale: new THREE.Vector2(1.1, 1.1) }); mat.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(uSea[8].w>.5&&vSeaW.y<-.75&&max(abs(vSeaW.x-uSea[10].x),abs(vSeaW.z-uSea[10].y))<uSea[9].w) discard;'); };   // near the camera the detailed sea floor takes over
-    const pal = { rock: C('#6f6a62'), rock2: C('#4c4843'), sand: C('#a39478'), wet: C('#4d4a40'), grass: C('#4d5a2c'), grass2: C('#2f3f20'), bed: C('#4b4a3c'), bed2: C('#2b3432') }, c = new THREE.Color(), rough = (x, z) => fbm(x / 300 + 50, z / 300 + 50, 24, 5, 720) - 0.5;
+    const pal = { rock: C('#6f6a62'), rock2: C('#4c4843'), sand: C('#a39478'), wet: C('#4d4a40'), snow: C('#dbe4ea', 1.15), ice: C('#a9c3d2'), heath: C('#5b5636'), grass: C('#4d5a2c'), grass2: C('#2f3f20'), bed: C('#4b4a3c'), bed2: C('#2b3432') }, c = new THREE.Color(), rough = (x, z) => fbm(x / 300 + 50, z / 300 + 50, 24, 5, 720) - 0.5;
     const shape = (x, z) => { const y = groundHeight(x, z), [hx, hz] = toPort(x, z); if (hx > 4 && hx < 78 && Math.abs(hz - 8) < 84) return y; return y > -3 ? y + rough(x, z) * Math.min(1, (y + 3) / 7) * 9 : y; };
-    this.shape = shape; const tint = (x, y, z, ny) => { const n = noise(x / 9 + 900, z / 9 + 900, 4096, 3), m = noise(x / 34 + 900, z / 34 + 900, 4096, 4); if (y > 1.6) { c.copy(pal.grass).lerp(pal.grass2, n); const k = Math.min(1, Math.max(0, (0.87 - ny) * 5 + (m - 0.6) * 1.6)); c.lerp(n > 0.5 ? pal.rock : pal.rock2, k); if (y < 4.2) c.lerp(pal.sand, (4.2 - y) / 2.6 * (ny > 0.8 ? 0.9 : 0.15)); } else if (y > -1) c.copy(pal.wet).lerp(pal.rock2, n); else c.copy(pal.bed).lerp(pal.bed2, n * 0.6 + m * 0.4); return c.multiplyScalar(1.15 + (m - 0.5) * 0.3); };
+    this.shape = shape; const tint = (x, y, z, ny) => { const n = noise(x / 9 + 900, z / 9 + 900, 4096, 3), m = noise(x / 34 + 900, z / 34 + 900, 4096, 4); if (y > 1.6) { const cold = coldAt(x, z), k = Math.min(1, Math.max(0, (0.87 - ny) * 5 + (m - 0.6) * 1.6)); c.copy(pal.grass).lerp(pal.grass2, n).lerp(pal.heath, Math.min(1, cold * 1.6 + Math.max(0, y - 45) / 60)); c.lerp(n > 0.5 ? pal.rock : pal.rock2, k); if (y < 4.2) c.lerp(pal.sand, (4.2 - y) / 2.6 * (ny > 0.8 ? 0.9 : 0.15) * (1 - cold * 0.7)); const line = 105 - cold * 112, w = Math.min(1, Math.max(0, (y - line + (m - 0.5) * 34) / 14)) * Math.min(1, Math.max(0.1, (ny - 0.56) * 6)); c.lerp(cold > 0.8 && n > 0.72 ? pal.ice : pal.snow, w); } else if (y > -1) c.copy(pal.wet).lerp(pal.rock2, n); else c.copy(pal.bed).lerp(pal.bed2, n * 0.6 + m * 0.4); return c.multiplyScalar(1.15 + (m - 0.5) * 0.3); }; tint.c = c;
     const patch = (x0, z0, size, seg, drop = 0) => {
       const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2).translate(x0, 0, z0), p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, shape(x, z) - drop); uv.setXY(i, x / 17, z / 17); } g.computeVertexNormals(); for (let i = 0; i < p.count; i++) tint(p.getX(i), p.getY(i), p.getZ(i), g.attributes.normal.getY(i)).toArray(col, i * 3);
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; this.scene.add(mesh); return mesh; };
-    this.bed = patch(0, 0, 3800, 150, 2.5); for (const i of ISLANDS) patch(i.x, i.z, i.r * 3.1, 118);
+    this.bed = patch(0, 0, EDGE * 2, 300, 2.5);
     // spruce trees: three crossed cards with a painted silhouette
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const q = cv.getContext('2d'), r = rnd(5); q.strokeStyle = '#3a2d20'; q.lineWidth = 7; q.beginPath(); q.moveTo(128, 512); q.lineTo(128, 30); q.stroke();
     for (let y = 26; y < 486; y += 2.6) { const w = (y - 14) * 0.235 * (0.72 + 0.28 * Math.sin(y * 0.27)); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const l = w * (0.5 + r() * 0.55), v = 26 + r() * 46 + (s > 0 ? 12 : 0); q.strokeStyle = `rgb(${v * 0.72},${v},${v * 0.56})`; q.lineWidth = 2 + r() * 2.6; q.beginPath(); q.moveTo(128 + s * r() * l * 0.3, y); q.quadraticCurveTo(128 + s * l * 0.6, y + 5, 128 + s * l, y + 9 + r() * 11); q.stroke(); } }
     const tt = new THREE.CanvasTexture(cv); tt.colorSpace = THREE.SRGBColorSpace; const cards = [0, 1, 2, 3, 4, 5].map((i) => new THREE.PlaneGeometry(4.6, 9.4).translate(0, 4.4, 0).rotateY(i * Math.PI / 3)), tree = mergeGeometries(cards), nn = tree.attributes.normal, pp = tree.attributes.position; for (let i = 0; i < nn.count; i++) { const v = new THREE.Vector3(pp.getX(i), 3.4, pp.getZ(i)).normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
-    const spots = []; for (const i of ISLANDS) for (let k = 0; k < 1500; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * i.r * 0.95, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, y = shape(x, z), [hx, hz] = toPort(x, z); if (!(hx > -5 && hx < 62 && Math.abs(hz - 8) < 78) && y > 4.5 && noise(x / 26 + 900, z / 26 + 900, 4096, 9) > 0.5) spots.push([x, y - 0.5, z]); }
-    const im = new THREE.InstancedMesh(tree, new THREE.MeshStandardMaterial({ map: tt, alphaTest: 0.38, color: new THREE.Color(1.25, 1.3, 1.1), roughness: 1 }), spots.length), o = new THREE.Object3D(); spots.forEach((s, k) => { o.position.set(...s); o.rotation.y = r() * 6; const h = 0.55 + r() * 0.85; o.scale.set(h * (0.85 + r() * 0.3), h, h); o.updateMatrix(); im.setMatrixAt(k, o.matrix); }); im.frustumCulled = false; this.scene.add(im); this.trees = im;
-    const stones = []; for (const i of ISLANDS) for (let k = 0; k < 130; k++) { const a = r() * 6.28, d = (0.86 + r() * 0.3) * i.r, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, y = shape(x, z), [hx, hz] = toPort(x, z); if (!(hx > -110 && hx < 70 && Math.abs(hz - 8) < 76) && y > -5 && y < 7) stones.push([x, y, z]); }
+    const wood = new THREE.MeshStandardMaterial({ map: tt, alphaTest: 0.38, color: new THREE.Color(1.25, 1.3, 1.1), roughness: 1 });
     const sg = new THREE.IcosahedronGeometry(1, 3), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), k = 0.72 + 0.55 * noise(x * 1.7 + y + 40, z * 1.7 - y + 40, 4096, 6); sp.setXYZ(i, x * k, y * k, z * k); } sg.computeVertexNormals(); const rm = new THREE.MeshStandardMaterial({ ...rock, color: '#77726a' });
-    const st = new THREE.InstancedMesh(sg, rm, stones.length); stones.forEach((s, k) => { o.position.set(...s); o.rotation.set(r() * 3, r() * 3, r() * 3); o.scale.set(1 + r() * 4, 0.8 + r() * 2.6, 1 + r() * 4); o.updateMatrix(); st.setMatrixAt(k, o.matrix); }); st.frustumCulled = false; this.scene.add(st);
+    this.land = new Land({ scene: this.scene, ground: mat, shape, tint, tree: [tree, wood], stone: [sg, rm] });
   }
 
   buildDeep() { this.life = new SeaLife(this.scene, this.U.uWav.value, this.shape); }
@@ -181,7 +184,7 @@ export class Environment {
 
   /** cam: the eye. focus: middle of the shadows, with y = height of our hull when it is deep. */
   update(dt, time, amp, cam, focus, submerged, depth) {
-    const m = this.mood, U = this.U;
+    this.land.update(cam.x, cam.z, this.landed !== 1); this.landed = 1; const m = this.mood, U = this.U;
     if (!this.booted) { this.booted = true; this.apply(1); this.bake(true); this.blend = null; U.uAmp.value = amp; }
     if (this.blend != null) { this.blend += dt; this.bakeT -= dt; if (this.bakeT <= 0) { this.bakeT = 0.3; const end = this.blend > 4; this.apply(end ? 1 : 0.28); this.bake(true); if (end) this.blend = null; } }
     U.uTime.value = time; U.uAmp.value += (amp - U.uAmp.value) * Math.min(1, dt * 0.5); this.amp = U.uAmp.value; U.uCam.value.copy(cam); U.uUnder.value = submerged ? 1 : 0;
@@ -197,7 +200,8 @@ export class Environment {
     const fog = this.scene.fog; fog.color.copy(m.hor).multiplyScalar(0.92); fog.density = m.fog; this.scene.background = submerged ? U.uFogCol.value : fog.color; this.lip.visible = SEA[2] > 0.5 || !this.lived;
     // Loss of light with depth is worked out per pixel (sea/water.js), so the lamps here keep their strength of just under the surface
     this.sun.color.copy(m.sun); this.sun.intensity = m.sunI * (1 + 0.5 * k); this.scene.environmentIntensity = 0.95 - 0.8 * k; this.hemi.color.copy(m.wet); this.hemi.groundColor.copy(m.wet); this.hemi.groundColor.multiplyScalar(0.4); this.hemi.intensity = 7.5 * k;
-    this.sun.target.position.copy(focus); this.sun.position.copy(focus).addScaledVector(this.sunDir, 160 * (1 - k)).addScaledVector(L, 160 * k);
+    // The shadow picture moves in whole dots, so that edges stand still while you walk. On foot in the harbour it covers less, in finer dots.
+    { const n = this.close, C = this.sun.shadow.camera, half = n ? 55 : 75, c = _mid.copy(focus), d = _dir.copy(this.sunDir).multiplyScalar(1 - k).addScaledVector(L, k).normalize(); if (C.right !== half) { C.left = C.bottom = -half; C.right = C.top = half; C.updateProjectionMatrix(); } if (n) c.set(n.x - Math.sin(n.yaw) * 32, n.y, n.z - Math.cos(n.yaw) * 32); const px = 2 * half / this.sun.shadow.mapSize.x, a = _ax.set(0, 1, 0).cross(d).normalize(), b = _ay.crossVectors(d, a), u = a.dot(c), v = b.dot(c); c.addScaledVector(a, Math.round(u / px) * px - u).addScaledVector(b, Math.round(v / px) * px - v); this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(d, 160); this.sun.shadow.normalBias = n ? 0.035 : 0.06; }
     this.shafts.on = !this.hidden && (submerged || SEA[2] > 0.5 || !this.lived); if (this.hidden) { this.life.group.visible = false; return; } this.life.group.visible = true; this.waves.update(Math.min(dt, 0.1), time, this.amp); this.life.update(dt, time, cam, focus, submerged, this.lived !== true, this.sun, this.r.domElement.height * 0.9); this.lived = true;
   }
   height(x, z, t) { return waveHeight(x, z, t, this.amp ?? 1); }

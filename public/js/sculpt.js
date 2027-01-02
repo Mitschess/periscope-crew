@@ -35,9 +35,14 @@ const LOOK = {
 };
 LOOK.glass = { rough: 0.06, metal: 0.1, bump: '0.', body: 'c*=mix(.4,1.,ao);' };
 LOOK.iron = { rough: 0.62, metal: 0.55, bump: 'n3(p*.3)*.5+n3(p*.8)*.25', body: `
-    float a=f3(p*.02), b=f3(p*.07+5.), d=f3(p*.28+2.); c*=.55+.8*a; float fleck=smoothstep(.58,.74,f3(p*.11+12.)); c=mix(c,vec3(.3,.31,.32),fleck*.5); c=mix(c,vec3(.42,.42,.41),edge*smoothstep(.42,.6,b)*.75);
-    float rust=smoothstep(.5,.68,b*.62+a*.3+(1.-ao)*.3+hole*.25-.06); c=mix(c,mix(vec3(.115,.04,.018),vec3(.33,.125,.04),d*d*1.6),rust*.92); M=mix(M,.05,rust); R=mix(R,.93,rust)-fleck*.15*(1.-rust); c=mix(c,vec3(.018,.014,.012),clamp((1.-ao)*1.3-.25,0.,1.)*.8);` };
+    float a=f3(p*.02), b=f3(p*.07+5.), d=f3(p*.28+2.); c*=.55+.8*a; float fleck=smoothstep(.58,.74,f3(p*.11+12.)); c=mix(c,vec3(.3,.31,.32),fleck*.22); c=mix(c,vec3(.42,.42,.41),edge*smoothstep(.42,.6,b)*.75);
+    float rust=smoothstep(.64,.82,b*.62+a*.3+(1.-ao)*.3+hole*.25-.06)*.75; c=mix(c,mix(vec3(.115,.04,.018),vec3(.33,.125,.04),d*d*1.6),rust*.92); M=mix(M,.05,rust); R=mix(R,.93,rust)-fleck*.15*(1.-rust); c=mix(c,vec3(.018,.014,.012),clamp((1.-ao)*1.3-.25,0.,1.)*.8);` };
 LOOK.enamel = { ...LOOK.paint, rough: 0.55, bump: 'n3(p*.16)*.3+n3(p*1.2)*.03', body: LOOK.paint.body.replace('c=mix(c,c*vec3(.55,.42,.38),smoothstep(.5,.75,b)*.6);', 'c=mix(c,c*vec3(.72,.62,.5),smoothstep(.5,.75,b)*.5);') };
+LOOK.plastic = { rough: 0.4, metal: 0, bump: '0.', body: 'c*=mix(.5,1.,ao)*(.9+.16*f3(p*.03)); R+=.2*f3(p*.06)-.1;' };
+// paint on big machines: seen from metres away, so the stains are bigger and there are only a few chips on the edges
+LOOK.coat = { rough: 0.46, metal: 0, bump: 'n3(p*.02)*.5', body: `
+    float a=f3(p*.0035), b=f3(p*.017+3.), d=f3(p*.075+9.); c*=.84+.28*a; c=mix(c,c*vec3(.74,.66,.57),smoothstep(.52,.8,b)*.4); float chip=smoothstep(.62,.7,edge*.9+(b-.5)*.7+(d-.5)*.5); c=mix(c,vec3(.2,.19,.18)*(.6+d*.6),chip*.8); R=mix(R,.75,chip);
+    float dirt=clamp((1.-ao)*1.25+hole*.5-.3+(b-.5)*.7,0.,1.); c=mix(c,vec3(.045,.037,.03),dirt*.72); R=mix(R,.9,dirt)+(a-.5)*.2;` };
 LOOK.dark = { ...LOOK.steel, rough: 0.42 };
 const cache = new Map();
 /** A worn material. unit = how many millimetres one unit of the model is */
@@ -67,6 +72,10 @@ function geometry(name) {
 export function sculpt(name, colors = {}, { cast = true, mirror = false, far = name.startsWith('head') ? 3.2 : 2.4 } = {}) {
   if (far > 0 && INDEX[name + '~']) { const l = new THREE.LOD(), o = { cast, mirror: false, far: -1 }; l.addLevel(sculpt(name, colors, o), 0); l.addLevel(sculpt(name + '~', colors, o), far, 0.05); l.addLevel(sculpt(name + '^', colors, o), far * 2.6, 0.05); if (mirror) l.scale.x = -1; return l; }
   const out = new THREE.Group(); for (const [mat, g] of geometry(name)) { const m = new THREE.Mesh(g, worn(mat.split(':')[0], colors[mat] || TINTS[mat] || colors[mat.split(':')[0]] || TINTS[mat.split(':')[0]] || '#ffffff', 1000, colors.alt)); m.castShadow = false; m.receiveShadow = true; m.name = mat; out.add(m); } if (cast) { const m = out.children[0]; m.castShadow = true; m.userData.shade = shade(name.replace(/[~^]$/, '')); } if (mirror) out.scale.x = -1; return out;
+}
+/** The same model in many places, in one go. name with ~ or ^ for a lighter version. matrices: where they stand */
+export function many(name, colors, matrices) {
+  const out = new THREE.Group(); geometry(name).forEach(([mat, g], i) => { const m = new THREE.InstancedMesh(g, worn(mat.split(':')[0], colors[mat] || TINTS[mat] || colors[mat.split(':')[0]] || TINTS[mat.split(':')[0]] || '#ffffff', 1000, colors.alt), matrices.length); matrices.forEach((q, j) => m.setMatrixAt(j, q)); m.receiveShadow = true; m.name = mat; if (!i) { m.castShadow = true; m.userData.shade = shade(name.replace(/[~^]$/, '')); } out.add(m); }); return out;
 }
 /** One light shape for the whole model: nobody can tell from its shadow. */
 const shades = new Map();

@@ -59,6 +59,10 @@ const AGE = {
   steel: `float up=smoothstep(.75,.95,N.y), wall=1.-up, big=f3(q*.16+3.), fine=f3(q*1.9+9.), run=n3(vec3(q.x*1.9,q.y*.16,q.z*1.9))*n3(vec3(q.x*5.3+4.,q.y*.3,q.z*5.3)), low=1.-smoothstep(.9,2.6,q.y), wet=1.-smoothstep(.35,.95,q.y+(big-.5)*.5);
     c*=mix(1.,.86+.24*big,.8); c=mix(c,c*vec3(.66,.62,.57),wall*smoothstep(.2,.6,run)*(.16+.22*RUSTY)); float salt=low*(1.-wet)*smoothstep(.35,.7,n3(vec3(q.x*.8,q.y*1.6,q.z*.8))); c=mix(c,vec3(.5,.52,.5),salt*.16*wall);
     float thin=n3(vec3(q.x*7.,q.y*.22,q.z*7.))*n3(vec3(q.x*2.3+9.,q.y*.1,q.z*2.3)), rust=smoothstep(.34,.72,thin*(.75+.5*fine)+low*.05)*wall*.8*RUSTY+smoothstep(.66,.74,fine*.75+f3(q*6.)*.28)*up*.4*RUSTY; c=mix(c,mix(vec3(.13,.055,.025),vec3(.3,.13,.05),fine),rust); c=mix(c,c*vec3(.5,.56,.42),smoothstep(.55,-.4,q.y)*wall*(.25+.5*big)); c=mix(c,c*.72,up*smoothstep(.45,.75,fine)*.5); aR=mix(1.,1.35,rust)*mix(1.,.55,wet*wall);`,
+  // warships: every welded plate has its own tone, the seams hold a little dirt, water leaves pale and dark runs below the deck edge
+  get navy() { return this.steel + `
+    { float run1=abs(N.x)>abs(N.z)?q.z:q.x; vec2 pc=up>.5?vec2(q.x/2.4,q.z/3.6+floor(q.x/2.4)*.5):vec2(run1/3.2+floor(q.y/2.1)*.5,q.y/2.1), pf=fract(pc), pe=min(pf,1.-pf)*(up>.5?vec2(2.4,3.6):vec2(3.2,2.1)); float tone=h31(vec3(floor(pc),up*3.+1.)), w=max(fwidth(q.x)+fwidth(q.z),fwidth(q.y)), sm=(1.-smoothstep(.01,.03+w,min(pe.x,pe.y)))*clamp(.05/max(w,.0001),0.,1.);
+      c*=1.+(tone-.5)*.11; c*=1.-sm*.26; float rub=smoothstep(.5,.8,f3(vec3(q.x*.5,q.y*.5,q.z*.35)+20.)); c=mix(c,c*vec3(1.1,1.1,1.08),rub*wall*.5); float drip=n3(vec3(q.x*9.,q.y*.25,q.z*9.))*n3(vec3(q.x*3.1+2.,q.y*.5,q.z*3.1)); c*=1.-smoothstep(.3,.6,drip)*wall*.16; c=mix(c,c*.8,up*smoothstep(.4,.7,f3(q*.7+5.))*.5); aR*=1.+(tone-.5)*.3; }`; },
   // v is the distance around the girth in tiles, so each tile can have its own tone; a few are missing, as on the real boats
   skin: `vec2 tu=vMapUv; float r=floor(tu.y*4.), cx=tu.x*3.+mod(r,2.)*.5, h=h31(vec3(r,floor(cx),sign(q.x)*3.+7.)), big=f3(q*.22+3.), fine=f3(q*2.3+9.), run=n3(vec3(q.x*4.,q.y*.5,q.z*4.)), side=1.-smoothstep(.55,.95,N.y), red=1.-smoothstep(-1.72,-1.7,q.y);
     c*=.86+.26*h*h+.16*(big-.5); c=mix(c,vec3(dot(c,vec3(.34)))*vec3(1.25,1.28,1.24)+.006,smoothstep(.5,.85,big*.6+fine*.45)*.55); float gone=step(.9875,h31(vec3(floor(cx)*1.7,r,sign(q.x)+2.)))*(1.-red)*step(-24.,q.z), ex=min(fract(cx),1.-fract(cx))*1.13, ey=min(fract(tu.y*4.),1.-fract(tu.y*4.))*.85; gone*=smoothstep(.012,.03,min(ex,ey)); c=mix(c,vec3(.062,.06,.054)*(.7+.6*fine),gone*.5);
@@ -73,7 +77,7 @@ let MS; export function shipMaterials() {
   if (MS) return MS; const M0 = materials(), t = SURF.steel(), s = SURF.skin(), std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   // things fixed to a wall are pulled a hair toward the eye, or they would flicker when a ship is seen from far away through the periscope
   const lift = (m, n) => { m.polygonOffset = true; m.polygonOffsetFactor = -0.5; m.polygonOffsetUnits = -n; return m; };
-  return MS = { ...M0, paint: lift(M0.paint.clone(), 2), glow: lift(M0.glow.clone(), 8), steel: weather('steel', std({ ...t, metalness: 0.08, normalScale: new THREE.Vector2(0.3, 0.3) }), 0.55), navy: weather('steel', std({ ...t, metalness: 0.1, normalScale: new THREE.Vector2(0.16, 0.16) }), 0.12), skin: weather('skin', std({ ...s, normalScale: new THREE.Vector2(0.75, 0.75) })),
+  return MS = { ...M0, paint: lift(M0.paint.clone(), 2), glow: lift(M0.glow.clone(), 8), steel: weather('steel', std({ ...t, metalness: 0.08, normalScale: new THREE.Vector2(0.3, 0.3) }), 0.55), navy: weather('navy', std({ ...t, metalness: 0.1, normalScale: new THREE.Vector2(0.16, 0.16) }), 0.12), skin: weather('skin', std({ ...s, normalScale: new THREE.Vector2(0.75, 0.75) })),
     gloss: lift(std({ roughness: 0.38, metalness: 0.05 }), 3), void: lift(std({ roughness: 1, metalness: 0, envMapIntensity: 0.15 }), 4), rod: lift(std({ roughness: 0.55, metalness: 0.15 }), 5), glass: lift(std({ roughness: 0.07, metalness: 0.35, envMapIntensity: 1.3 }), 6) };
 }
 function project(g, per) { // metres on the plate, after the part is in its place, so seams run on across parts
@@ -130,7 +134,7 @@ export class Marks {
  */
 export function shipHull(K, o) {
   const { len, beam, top, draft, rake, foot = 3, wl, dk, sheer, boot = [0.3, 1.0], side, band = '#1d1f21', bottom = '#6b2a22', deck, mat = 'steel', flarePow = 1.7, run = 0.8, hollow = 0, secs = 72 } = o, B = beam / 2, L = len;
-  const yt = (u) => top + sheer(u), y0 = yt(0), zs = (y) => -L / 2 + (y >= 0 ? rake * Math.pow(clamp(1 - y / y0), 1.15) : rake + foot * Math.pow(clamp(-y / draft), 1.6)), zt = (y) => L / 2 - 1.1 * clamp(1 - y / top, 0, 1.4), kl = (u) => draft * (u > run ? 1 - 0.9 * Math.pow((u - run) / (1 - run), 1.5) : 1);
+  const yt = (u) => top + sheer(u), y0 = yt(0), zs = (y) => -L / 2 + (o.stem ? o.stem(y) : y >= 0 ? rake * Math.pow(clamp(1 - y / y0), 1.15) : rake + foot * Math.pow(clamp(-y / draft), 1.6)), zt = (y) => L / 2 - 1.1 * clamp(1 - y / top, 0, 1.4), kl = (u) => draft * (u > run ? 1 - 0.9 * Math.pow((u - run) / (1 - run), 1.5) : 1);
   const half = (u, y) => { const w = wl(u), d = dk(u); let h; if (y >= 0) h = mix(w, d, Math.pow(clamp(y / yt(u)), flarePow)); else { const q = clamp(-y / kl(u)), p = mix(1.6, 6.5, smooth(0.3, 1, w)); h = w * Math.pow(Math.max(0, 1 - Math.pow(q, p)), 1 / p); } return Math.max(0.006, h) * B; };
   const P = (u, y, s = 1) => [s * half(u, y), y, mix(zs(y), zt(y), u)];
   const ys = []; const NA = 9, NB = 8; // heights from the deck edge down to the keel, with exact lines for the paint

@@ -1,6 +1,7 @@
 // Live voice between the crew. The microphone is packed small and passed on by the host's server, over the same line as the game.
 // Somebody close by is heard from where they stand. Somebody in another room comes over the intercom.
 import { fresh, pack, unpack } from './adpcm.js';
+import { K } from './keys.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), KEY = 'pc-voice';
 const WHY = { NotAllowedError: 'The microphone is not allowed. Check Windows Settings, Privacy, Microphone', NotFoundError: 'No microphone found. Plug in a headset or microphone', NotReadableError: 'Another program is using the microphone' };
 const ask = (id) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(id && { deviceId: { exact: id } }) } });
@@ -20,7 +21,7 @@ export class Voice {
     const go = this.opening = (async () => {
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { this.h.say('This browser page may not use the microphone. Open the game file to talk. You can still listen and type', 'warn'); return false; }
       try {
-        const p = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null); if (p?.state === 'prompt') { document.exitPointerLock?.(); this.h.say('Click Allow so your crew can hear you'); }
+        const p = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null); if (p?.state === 'prompt') { this.h.free?.(); this.h.say('Click Allow so your crew can hear you'); }
         this.h.sound.start(); let s = null; if (this.opt.mic) { const d = (await navigator.mediaDevices.enumerateDevices()).find((q) => q.kind === 'audioinput' && q.label === this.opt.mic); if (d) s = await ask(d.deviceId).catch(() => null); }
         s ??= await ask(); const c = this.h.sound.c; await c.audioWorklet.addModule('/js/mic.js');
         const src = c.createMediaStreamSource(s), lp = c.createBiquadFilter(), node = new AudioWorkletNode(c, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' }); lp.type = 'lowpass'; lp.frequency.value = 7000; src.connect(lp).connect(node);
@@ -36,7 +37,7 @@ export class Voice {
   /** The talk key went down or up. The first press only asks for the microphone. */
   async key(down) {
     if (!down) { this.held = false; return; }
-    if (!this.mic) { const first = !this.opening; if (await this.start() && first) this.h.say(this.open ? 'Microphone on. Your crew can hear you' : 'Microphone ready. Hold V and talk', 'good'); return; }
+    if (!this.mic) { const first = !this.opening; if (await this.start() && first) this.h.say(this.open ? 'Microphone on. Your crew can hear you' : `Microphone ready. Hold ${K.label('KeyV')} and talk`, 'good'); return; }
     if (this.open) { this.muted = !this.muted; this.h.say(this.muted ? 'Your microphone is off' : 'Your microphone is on', this.muted ? 'info' : 'good'); this.h.changed(); } else this.held = true;
   }
   talk(on) {
@@ -50,7 +51,7 @@ export class Voice {
   }
 
   // ---------- listening ----------
-  crew(players, me) { const live = new Set(); for (const p of players) if (p.id !== me) { live.add(p.id); const f = this.friends.get(p.id); if (f) f.name = p.name; else this.friends.set(p.id, { id: p.id, name: p.name, next: 0, gap: 0.1, rest: 0, heard: -9, got: 0, level: 0 }); } for (const [id, f] of this.friends) if (!live.has(id)) { f.tone?.disconnect(); f.near?.disconnect(); f.far?.disconnect(); this.friends.delete(id); } }
+  crew(players, me) { const live = new Set(); for (const p of players) if (p.id !== me) { live.add(p.id); const f = this.friends.get(p.id); if (f) { f.name = p.name; f.ai = !!p.ai; } else this.friends.set(p.id, { id: p.id, name: p.name, ai: !!p.ai, next: 0, gap: 0.1, rest: 0, heard: -9, got: 0, level: 0 }); } for (const [id, f] of this.friends) if (!live.has(id)) { f.tone?.disconnect(); f.near?.disconnect(); f.far?.disconnect(); this.friends.delete(id); } }
   volume(f, v) { if (v === undefined) return this.opt.people[f.name] ?? 100; this.opt.people[f.name] = v; this.save(); }
   talking(id) { const f = this.friends.get(id); return !!f && performance.now() / 1000 - f.heard < 0.22 && this.volume(f) > 0; }
   hear(buf) {

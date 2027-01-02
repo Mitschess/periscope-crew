@@ -4,7 +4,7 @@ import { Kit, sign, materials, toCreasedNormals } from './kit.js';
 import { revolve, wing } from './ships/parts.js';
 import { buildCrew } from './people.js';
 export { buildSub } from './ships/sub.js';
-export { buildShip, readyShips } from './ships/index.js';
+export { buildShip, shipFor, tidyShips } from './ships/index.js';
 export { torpedoKit, buildTorpedo, buildEnemyTorpedo, buildDecoy } from './ships/weapons.js';
 
 const PI = Math.PI;
@@ -12,8 +12,11 @@ const PI = Math.PI;
 // ---------- weapons and supplies ----------
 export const buildCharge = () => new Kit(0.03).cyl('paint', '#4e5558', 0.42, 0.42, 1.5, 0, 0, 0, [0, 0, 1.2], 24).cyl('metal', '#9da2a2', 0.435, 0.435, 0.08, -0.35, 0.136, 0, [0, 0, 1.2], 24).cyl('paint', '#a33a24', 0.43, 0.43, 0.12, 0.42, -0.163, 0, [0, 0, 1.2], 24).build();
 export function buildMissile() {
-  const k = new Kit(), L = 5.2, r = 0.23; k.add(revolve([[-L / 2, 0.001], [-L / 2 + 0.05, r * 0.35], [-L / 2 + 0.35, r * 0.85], [-L / 2 + 0.7, r], [L / 2 - 0.3, r], [L / 2, r * 0.8], [L / 2, 0.001]], 24, 1, 0, PI * 2, 2), 'paint', '#cfd3d2'); k.add(revolve([[-0.6, r * 1.01], [-0.5, r * 1.01]], 24, 1), 'paint', '#b7812c');
-  for (const [z, s, c] of [[0.1, 0.62, 0.8], [L / 2 - 0.35, 0.34, 0.35]]) for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; k.add(wing(c, c * 0.5, s, 0.02, c * 0.4), 'paint', '#a9aeae', Math.cos(a) * r, Math.sin(a) * r, z, [0, 0, a]); }
+  // after the Tomahawk: a long round body in sections, blunt nose, two thin straight wings, an air scoop under the tail, four fins
+  const k = new Kit(), L = 5.5, r = 0.26, P = (list, c, mat = 'paint') => k.add(revolve(list.map(([a, b]) => [a * L - L / 2, b * r]), 32, 1, 0, PI * 2, 2), mat, c), ring = (a, c = '#8b9192') => P([[a, 1], [a + 0.0006, 1.012], [a + 0.0034, 1.012], [a + 0.004, 1]], c, 'metal');
+  P([[0, 0.001], [0.0015, 0.2], [0.008, 0.43], [0.022, 0.66], [0.044, 0.85], [0.07, 0.96], [0.095, 1]], '#3a3f42'); ring(0.095); P([[0.099, 1], [0.3, 1]], '#c9cdcb'); P([[0.125, 1.004], [0.135, 1.004]], '#b7812c'); P([[0.262, 1.004], [0.27, 1.004]], '#8f2f22'); ring(0.3); P([[0.304, 1], [0.56, 1]], '#bfc4c2'); ring(0.56); P([[0.564, 1], [0.79, 1]], '#c9cdcb'); ring(0.79); P([[0.794, 1], [0.86, 0.985], [0.91, 0.9], [0.95, 0.78]], '#aab0af'); P([[0.95, 0.8], [0.952, 0.86], [0.998, 0.86], [1, 0.74], [0.985, 0.7], [0.96, 0.001]], '#3c3a37', 'metal');
+  for (const a of [0, PI]) k.add(wing(0.46, 0.32, 1.12, 0.045, 0.06, { n: 14 }), 'paint', '#a9afae', Math.cos(a) * r * 0.9, 0, -0.12, [0, 0, a]); for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; k.add(wing(0.42, 0.26, 0.34, 0.035, 0.14, { n: 12 }), 'paint', '#9aa1a0', Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8, L * 0.5 - 0.66, [0, 0, a]); }
+  k.add(new THREE.BoxGeometry(0.2, 0.15, 0.62), 'paint', '#b4bab8', 0, -r - 0.045, 0.95); k.add(new THREE.BoxGeometry(0.15, 0.1, 0.03), 'void', '#050606', 0, -r - 0.05, 0.63); for (const z of [-1.55, -0.55, 0.42]) k.add(new THREE.BoxGeometry(0.1, 0.006, 0.2), 'metal', '#80878a', 0, r + 0.002, z); k.add(new THREE.BoxGeometry(0.006, 0.05, 0.7), 'paint', '#4a5154', r, 0.02, -0.62); k.add(new THREE.BoxGeometry(0.006, 0.05, 0.7), 'paint', '#4a5154', -r, 0.02, -0.62);
   const g = k.build(), f = new THREE.Mesh(new THREE.ConeGeometry(0.22, 2.4, 14, 1, true).rotateX(PI / 2).translate(0, 0, L / 2 + 1.1), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb060').multiplyScalar(5), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); g.add(f); g.userData.flame = f; return g;
 }
 export function buildCrate() { // inflatable supply raft

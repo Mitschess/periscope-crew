@@ -6,7 +6,7 @@ const boat = (crew = false) => { const g = new Game({ crew }); g.calm = true; g.
 const run = (g, s) => { for (let i = 0; i < s * 20; i++) g.step(0.05); };
 
 test('battle stations shuts the doors and is called off by hand', () => {
-  const g = boat(); assert.deepEqual(g.sub.doors, [true, true, true]); g.input(1, { t: 'battle' }); assert.ok(g.sub.battle); run(g, 4); assert.deepEqual(g.sub.doors, [false, false, false]);
+  const g = boat(); assert.ok(g.sub.doors.every((d) => d)); g.input(1, { t: 'battle' }); assert.ok(g.sub.battle); run(g, 4); assert.ok(g.sub.doors.every((d) => !d));
   run(g, 30); assert.ok(g.sub.battle, 'an alarm by hand stays'); g.input(1, { t: 'battle' }); assert.ok(!g.sub.battle);
 });
 test('a door opened in battle falls shut behind you', () => {

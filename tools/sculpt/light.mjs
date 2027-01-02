@@ -44,10 +44,12 @@ function pack(list) {
 }
 /** name: seen close by, name~: from across a room, name^: far away and for shadows (millimetres the surface may move) */
 export const LEVELS = { '': 0.34, '~': 1.1, '^': 3 };
-if (!isMainThread) { const r = {}; for (const [k, e] of Object.entries(LEVELS)) r[k] = pack(load(workerData).map((m) => ({ mat: m.mat, ...simplify(m, e) }))); parentPort.postMessage(r); }
+/** hands that only the player sees need no lighter versions */
+const levelsOf = (n) => (/^(loose|open)/.test(n) ? { '': 0.5 } : /^q-(cab|fork|tug|wheel|sacks|tarp|coil)/.test(n) ? { '': 2, '~': 5, '^': 14 } : /^q-/.test(n) ? { '': 1, '~': 2.5, '^': 7 } : LEVELS);
+if (!isMainThread) { const r = {}; for (const [k, e] of Object.entries(levelsOf(workerData))) r[k] = pack(load(workerData).map((m) => ({ mat: m.mat, ...simplify(m, e) }))); parentPort.postMessage(r); }
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const names = fs.readdirSync(cache).filter((f) => f.endsWith('.json') && !f.includes('~')).map((f) => f.slice(0, -5)), todo = [...names], got = {}, t0 = Date.now(); let size = 0;
   await Promise.all(Array.from({ length: 8 }, async () => { while (todo.length) { const n = todo.shift(); got[n] = await new Promise((r, x) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: n }); w.on('message', r); w.on('error', x); }); } }));
-  const index = {}, all = []; let at = 0; for (const n of names) { const was = JSON.parse(fs.readFileSync(path.join(cache, n + '.json'))).reduce((a, p) => a + p.tri, 0), now = []; for (const k of Object.keys(LEVELS)) { const { parts, data } = got[n][k], b = Buffer.from(data); index[n + k] = { at, size: b.length, parts }; all.push(b); at += b.length; now.push(parts.reduce((a, p) => a + p.tri, 0)); } console.log(n.padEnd(16), was, '->', now.join(' / ')); }
+  const index = {}, all = []; let at = 0; for (const n of names) { const was = JSON.parse(fs.readFileSync(path.join(cache, n + '.json'))).reduce((a, p) => a + p.tri, 0), now = []; for (const k of Object.keys(levelsOf(n))) { const { parts, data } = got[n][k], b = Buffer.from(data); index[n + k] = { at, size: b.length, parts }; all.push(b); at += b.length; now.push(parts.reduce((a, p) => a + p.tri, 0)); } console.log(n.padEnd(16), was, '->', now.join(' / ')); }
   const z = gzipSync(Buffer.concat(all), { level: 9 }); size = z.length; fs.writeFileSync(path.join(out, 'sculpt.bin.gz'), z); fs.writeFileSync(path.join(out, 'sculpt.json'), JSON.stringify(index)); console.log('total', Math.round(size / 1024), 'KB in', ((Date.now() - t0) / 1000).toFixed(1), 's');
 }

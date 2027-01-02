@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/sim.js';
+import { ride, toBridge } from './help/climb.js';
 import { PORT, groundHeight, HULL, SUB_REST, DECK_Y } from '../shared/world.js';
-import { HATCH, HOLD, LEVERS, STACK, GANGWAY, QUAY_Y, FULL, SIDE, collideDeck, footing, fromPort, toPort, craneAt, ROADS } from '../shared/harbour.js';
+import { HATCH, HOLD, LEVERS, STACK, GANGWAY, QUAY_Y, FULL, SIDE, collideDeck, footing, fromPort, toPort, craneAt, mastAt, mouth, CANS, ROADS } from '../shared/harbour.js';
 const seeded = (s) => () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
 const boat = (o = {}) => { const g = new Game({ rng: seeded(3), calm: true, home: true, ...o }); g.addPlayer(1, 'Ana', 0); return g; };
 const run = (g, sec, until) => { for (let i = 0; i < sec * 20; i++) { g.step(0.05); if (until?.()) return true; } return !until; };
@@ -22,12 +23,19 @@ test('a game starts alongside; the crane and the dock hands load her without hel
 });
 
 test('a player climbs out, works the crane, carries a crate and goes below through the hatch', () => {
-  const g = boat(), p = g.players.get(1), h = g.harbour; p.x = 1.2; p.z = 0.95; g.input(1, { t: 'climb' }); assert.ok(p.top && !p.deck); g.input(1, { t: 'climb', to: 'deck' }); assert.ok(p.deck);
-  walk(g, p, [SIDE.x, 5.2], [1.6, 7.2], [7, 7.2], [7.2, LEVERS.z], [LEVERS.x - 0.9, LEVERS.z]); assert.ok(Math.hypot(p.x - LEVERS.x, p.z - LEVERS.z) < 1.2, `at the levers: ${p.x},${p.z}`); assert.ok(Math.abs(p.y - QUAY_Y) < 1.3);
+  const g = boat(), p = g.players.get(1), h = g.harbour; p.x = 1.2; p.z = 0.95; assert.ok(toBridge(g, 1)); assert.ok(p.top && !p.deck); g.input(1, { t: 'climb', to: 'deck' }); ride(g, 1, false); assert.ok(p.deck);
+  walk(g, p, [SIDE.x, 5.2], [1.6, 7.2], [9.4, 7.2], [9.6, LEVERS.z], [LEVERS.x - 0.9, LEVERS.z]); assert.ok(Math.hypot(p.x - LEVERS.x, p.z - LEVERS.z) < 1.2, `at the levers: ${p.x},${p.z}`); assert.ok(Math.abs(p.y - QUAY_Y) < 1.3);
   run(g, 6, () => h.hatch >= 1); g.input(1, { t: 'work', k: 'crane' }); const r = g.reserve, t = g.time; run(g, 20, () => g.reserve > r + 1); assert.ok(g.time - t < 11.5, `two torpedoes in ${g.time - t}`); g.input(1, { t: 'work', k: null });
-  const n = h.boxes.length; walk(g, p, [7.2, 0], [7.2, 12], [8.8, 15.5]); g.input(1, { t: 'dock', a: 'grab' }); assert.ok(p.box, 'has a crate'); assert.equal(h.boxes.length, n - 1);
-  walk(g, p, [7, 7.2], [1.7, 7.2], [1.2, 9]); g.input(1, { t: 'dock', a: 'stow' }); assert.equal(p.box, null);
-  walk(g, p, [1.8, 5], [1.8, -7.5], [0.9, -11.9]); assert.ok(run(g, 20, () => h.hatch >= 1 && h.crane < 0.4)); g.input(1, { t: 'climb', to: 'hatch' }); assert.ok(!p.top && !p.deck); assert.ok(p.z < -12, 'in the torpedo room');
+  const n = h.boxes.length; walk(g, p, [9.6, 0], [9.6, 12], [11.2, 15.5]); g.input(1, { t: 'dock', a: 'grab' }); assert.ok(p.box, 'has a crate'); assert.equal(h.boxes.length, n - 1);
+  walk(g, p, [9.4, 7.2], [1.7, 7.2], [1.2, 9]); g.input(1, { t: 'dock', a: 'stow' }); assert.equal(p.box, null);
+  walk(g, p, [1.8, 5], [1.8, -7.5], [0.9, -11.9]); assert.ok(run(g, 20, () => h.hatch >= 1 && !h.below && h.crane < 0.4)); g.input(1, { t: 'climb', to: 'hatch' }); assert.equal(p.lad, 'hatch'); ride(g, 1, false); assert.ok(!p.top && !p.deck); assert.ok(p.z < -12, 'in the torpedo room');
+  h.touched = h.open = true; assert.ok(run(g, 30, () => h.hatch >= 1 && !h.below && h.crane < 0.2)); g.input(1, { t: 'climb', to: 'hatch' }); assert.equal(p.lad, 'hatch'); ride(g, 1, true); assert.ok(p.top && p.deck, 'and out again');
+});
+
+test('a torpedo from the hatch goes by hoist and tray into the rack, one at a time', () => {
+  const g = boat(), s = g.sub, h = g.harbour; assert.ok(run(g, 40, () => h.haul)); const { a, n } = h.haul; assert.equal(n, s.rack[a] - 1); assert.ok(h.below, 'the ladder is not free'); assert.ok(g.trayBusy(a));
+  s.tubes[a] = 0; Object.assign(s.tb[a], { step: 2, k: 0, run: false, wet: 0 }); assert.match(g.loadBlock(a), /tray is busy/); assert.ok(run(g, 7, () => !h.haul)); assert.equal(g.loadBlock(a), null);
+  s.tb[a].run = true; s.tb[a].from = a; run(g, 2); const was = [...s.rack]; assert.ok(run(g, 12, () => h.haul) ); assert.equal(h.haul.a === a && s.tb[a].step < 4 && s.tb[a].run, false, 'never two on one tray'); assert.equal(s.rack[0] + s.rack[1], was[0] + was[1] + 1);
 });
 
 test('nobody walks into the sea, the hatch or the sail', () => {
@@ -49,9 +57,19 @@ test('computer crew alone loads, sails, and comes home when told to', () => {
 });
 
 test('after the last patrol the game is won in the harbour, not before', () => {
-  const g = new Game({ rng: seeded(12), calm: true, crew: true, home: true }); run(g, 120, () => g.harbour.k === 'sea'); g.patrol = 6; g.goal = 3; g.killed = 3; g.calmT = 1; g.ships = []; run(g, 3); assert.ok(g.harbour.home); assert.equal(g.phase, 'play'); assert.ok(run(g, 500, () => { g.ships = []; return g.phase === 'won'; }), `home: ${g.harbour.far.toFixed(0)} m`);
+  const g = new Game({ rng: seeded(12), calm: true, crew: true, home: true }); run(g, 120, () => g.harbour.k === 'sea'); g.patrol = 7; g.goal = 3; g.killed = 3; g.calmT = 1; g.ships = []; run(g, 3); assert.ok(g.harbour.home); assert.equal(g.phase, 'play'); assert.ok(run(g, 500, () => { g.ships = []; return g.phase === 'won'; }), `home: ${g.harbour.far.toFixed(0)} m`);
 });
 
 test('the crane swings from the lorry to the hatch and back', () => {
   const a = craneAt(0), b = craneAt(0.6), c = craneAt(1); assert.ok(Math.abs(a.a - c.a) < 1e-9 && Math.abs(a.a - b.a) > 1); assert.ok(craneAt(0.76).y < -2 && a.full && !c.full); assert.ok(ROADS.x < PORT.x);
+});
+
+test('the missile crane fills the upright tubes one by one, each through its own open lid', () => {
+  const g = new Game({ rng: seeded(3), calm: true, home: true }); g.addPlayer(1, 'Ana', 0); g.step(0.05); const h = g.harbour, s = g.sub, had = s.missiles, max = had + h.rockets; assert.equal(h.rockets, 2); let bad = 0, opened = 0;
+  for (let i = 0; i < 60 / 0.05 && (h.rockets || h.mast); i++) { g.step(0.05); const C = mastAt(h.mast, h.tube, h.can); if (C.full && h.mast && C.y + QUAY_Y < mouth(h.tube).y - 0.05 && s.lid[h.tube] < 1) bad++; if (s.lid[h.tube] === 1) opened++; if (h.over(h.tube) && h.mast > 0.5 && h.mast < 0.7) { const was = s.lidTo[h.tube]; g.openCell(g.players.get(1), h.tube); assert.equal(s.lidTo[h.tube], was, 'nobody shuts the lid on it'); } }
+  assert.equal(bad, 0, 'nothing goes through a shut lid'); assert.ok(opened > 20); assert.equal(s.missiles, max); assert.equal(s.cell.reduce((a, b) => a + b), max); run(g, 5); assert.ok(s.lid.every((v) => v === 0), 'all shut again');
+  const a = mastAt(0, 0, 0), b = mastAt(0.6, 0, 0); assert.ok(Math.abs(a.x - CANS.x) < 1e-9 && Math.hypot(b.x - mouth(0).x, b.z - mouth(0).z) < 1e-9);
+});
+test('leaving while the missile crane works: nothing is lost and she does not sail with an open tube', () => {
+  for (const c of [0.3, 0.6]) { const g = new Game({ rng: seeded(3), calm: true, home: true }); g.addPlayer(1, 'Ana', 0); const h = g.harbour, s = g.sub; assert.ok(run(g, 40, () => h.mast > c)); const had = s.missiles; h.castOff(); assert.ok(run(g, 20, () => h.k === 'out')); assert.ok(s.lid.every((v) => v === 0)); assert.equal(s.missiles, had + (c > 0.5 ? 1 : 0)); assert.equal(s.cell.reduce((a, b) => a + b), s.missiles); run(g, 12); assert.equal(h.mast, 0); }
 });

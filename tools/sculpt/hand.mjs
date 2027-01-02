@@ -41,6 +41,9 @@ export const POSES = {
   grip: { ...GRIP, wrist: [43, -14, 58], arm: [0.34, -0.52, 0.78], sleeve: 92 },
   push: { ...GRIP, wrist: [43, -9, 60], arm: [0.16, -0.1, 0.98], sleeve: 92 },
 };
+// the same hand letting go of the bar: the fingers straighten step by step, the thumb swings away. turn: angle of each finger bone, from straight ahead (-z) towards the palm side (-x)
+const loosen = (turn, thumb) => ({ ...POSES.grip, fingers: GRIP.fingers.map((f, i) => { const p = [f.p[0]]; for (let j = 0; j < 3; j++) { const l = len(sub(f.p[j + 1], f.p[j])) * [1.05, 1.04, 1.06][j], a = (turn[j] + [3, 0, 2, 7][i]) * Math.PI / 180, q = p[j]; p.push([q[0] - Math.sin(a) * l, q[1] + (1.5 - i) * 1.2, q[2] - Math.cos(a) * l]); } const a = (turn[2] + 4) * Math.PI / 180; return { ...f, p, up: [Math.cos(a), 0, -Math.sin(a)] }; }), thumb: { ...GRIP.thumb, p: thumb } });
+POSES.loose = loosen([44, 84, 128], [[31, 8, 42], [26, 32, 34], [8, 51, 24], [-11, 60, 13]]); POSES.open = loosen([16, 36, 54], [[31, 8, 42], [28, 35, 33], [17, 58, 19], [5, 74, 5]]);
 POSES.fist = { ...GRIP, wrist: [43, -9, 60], arm: [0, 0, 1], sleeve: 92 };   // a fist straight on the arm
 // relaxed: hangs down from the wrist (arm toward +y), palm toward -x, thumb forward at -z
 POSES.rest = (() => { const zs = [-29, -9.5, 10, 28], R = [9.6, 10, 9.5, 8.4], L = [0.95, 1.04, 0.98, 0.8], curl = [0.3, 0.42, 0.52, 0.62]; const fingers = zs.map((z, i) => { let a = curl[i] * 0.5; const p = [[1, -92 + Math.abs(i - 1.2) * 2.6, z]], s = [44, 27, 21].map((v) => v * L[i]); for (const [j, l] of s.entries()) { a += curl[i] * [0.7, 1.15, 0.7][j]; const q = p.at(-1); p.push([q[0] - Math.sin(a) * l, q[1] - Math.cos(a) * l, q[2] + (i - 1.3) * 1.1]); } const r = R[i]; return { p, r: [r + 1.2, r, r * 0.93, r * 0.85], k: [6, -92 + Math.abs(i - 1.2) * 2.6, z], up: [Math.cos(a), -Math.sin(a), 0] }; });

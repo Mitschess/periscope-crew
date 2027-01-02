@@ -1,0 +1,35 @@
+// The big bang far out at sea: light first, then a ball of fire that climbs and rolls itself into a mushroom, and a wall of air running over the water.
+import * as THREE from 'three';
+import { Pool } from './fx.js';
+import { puffTexture } from './ocean.js';
+import { WAVE } from '/shared/strike.js';
+const R = (a, b) => a + Math.random() * (b - a), soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, C = new THREE.Color(), HOT = new THREE.Color('#ff6a1c'), DUST = new THREE.Color('#8d8177'), STEAM = new THREE.Color('#d8d6d0');
+
+export class Nuke {
+  constructor(world) {
+    this.t = -1; this.glare = 0; const tex = puffTexture(true); this.cloud = new Pool(world, tex, false, 760); this.fire = new Pool(world, tex, true, 260); this.g = new THREE.Group(); this.g.visible = false; world.add(this.g);
+    const shell = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { a: { value: 0 } }, vertexShader: 'varying float e; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); e=1.-abs(dot(normalize(normalMatrix*normal),normalize(p.xyz))); gl_Position=projectionMatrix*p; }', fragmentShader: 'uniform float a; varying float e; void main(){ gl_FragColor=vec4(1.,1.,1.,a*pow(e,5.)); }' });
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2), shell); this.ring = new THREE.Mesh(new THREE.RingGeometry(0.965, 1, 180, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.22, 'rgba(255,240,205,.7)'); q.addColorStop(0.5, 'rgba(255,190,110,.16)'); q.addColorStop(1, 'rgba(255,150,70,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128);
+    this.sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); this.g.add(this.dome, this.ring, this.sun); for (const m of this.g.children) m.frustumCulled = false; this.ring.renderOrder = 3; this.dome.renderOrder = 5; this.sun.renderOrder = 6;
+  }
+  start(x, y, z, t = 0) {
+    this.t = t; this.x = x; this.y = y; this.z = z; this.g.position.set(x, 0, z); this.g.visible = true; const puff = (o) => ({ r: R(0, 6), w: R(-0.12, 0.12), life: 1, max: 1, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, grow: 0, ...o });
+    this.cloud.p = []; this.fire.p = []; for (let i = 0; i < 300; i++) this.cloud.p.push(puff({ k: 'cap', th: R(0, 6.283), ph: R(0, 6.283), q: Math.sqrt(R(0.12, 1)), j: R(0.8, 1.25) })); for (let i = 0; i < 70; i++) this.cloud.p.push(puff({ k: 'top', th: R(0, 6.283), q: Math.sqrt(Math.random()), j: R(0.8, 1.3) })); for (let i = 0; i < 190; i++) this.cloud.p.push(puff({ k: 'stem', th: R(0, 6.283), u: Math.random(), q: Math.sqrt(R(0.1, 1)), j: R(0.75, 1.3) })); for (let i = 0; i < 190; i++) this.cloud.p.push(puff({ k: 'skirt', th: i / 190 * 6.283 + R(-0.06, 0.06), q: R(0.55, 1), h: Math.random(), j: R(0.8, 1.4) })); for (let i = 0; i < 230; i++) this.fire.p.push(puff({ k: i < 150 ? 'cap' : 'ball', th: R(0, 6.283), ph: R(0, 6.283), q: Math.cbrt(Math.random()), j: R(0.8, 1.2) }));
+  }
+  stop() { this.t = -1; this.g.visible = false; this.cloud.p = []; this.fire.p = []; this.cloud.g.instanceCount = this.fire.g.instanceCount = 0; this.glare = 0; }
+  update(dt, cam, fx) {
+    if (this.t < 0) return; const t = this.t += dt; if (t > 150) return this.stop(); const { x, y, z } = this, heat = Math.exp(-t / 5), top = 46 + 330 * (1 - Math.exp(-t / 17)), ring = 16 + 108 * (1 - Math.exp(-t / 15)), tube = 26 + 56 * (1 - Math.exp(-t / 11)), fade = soft(0, 0.9, t) * (1 - soft(95, 150, t)), roll = 5.2 * Math.log(1 + t * 0.32);
+    this.glare = Math.exp(-t * 2.1) * 1.6; const s = this.sun; s.position.y = y + top * 0.35; s.scale.setScalar(900 * (0.35 + Math.exp(-t * 1.1))); s.material.opacity = Math.min(1, 1.3 * Math.exp(-t * 0.75)); this.dome.scale.setScalar(20 + t * 190); this.dome.material.uniforms.a.value = 0.75 * soft(0.1, 0.5, t) * (1 - soft(1.2, 3.4, t)); this.ring.position.y = 1.4; this.ring.scale.set(t * WAVE + 5, 1, t * WAVE + 5); this.ring.material.opacity = 0.62 * Math.exp(-t / 3.4);
+    for (const q of this.cloud.p) {
+      let px, py, pz, size, c = 0.8, a = 0.85, h = heat; const ct = Math.cos(q.th), st = Math.sin(q.th);
+      if (q.k === 'cap') { const f = q.ph + roll * (1.25 - q.q * 0.45), rr = ring + tube * q.q * Math.cos(f); px = ct * rr; pz = st * rr; py = top + tube * 0.72 * q.q * Math.sin(f); size = tube * 0.44 * q.j; c = 0.62 + 0.42 * Math.sin(f) * q.q + 0.16; h *= 1.15 - q.q * 0.5 - 0.3 * Math.sin(f); }
+      else if (q.k === 'top') { const rr = ring * 1.02 * q.q; px = ct * rr; pz = st * rr; py = top + tube * (0.86 - 0.5 * q.q * q.q); size = tube * 0.52 * q.j; c = 1.06; h *= 0.6; }
+      else if (q.k === 'stem') { const u = (q.u + t * 0.045 * (0.35 + Math.exp(-t / 30))) % 1, w = (15 + 30 * Math.pow(1 - u, 3) + 26 * Math.pow(u, 4)) * (0.5 + 0.5 * soft(0, 6, t)), an = q.th + u * 2.4 + t * 0.05; px = Math.cos(an) * w * q.q; pz = Math.sin(an) * w * q.q; py = y * 0.6 + u * (top - tube * 0.2 - y * 0.6); size = (15 + 9 * (1 - u) + 10 * u) * q.j; c = 0.56 + 0.3 * u; a = 0.8 * soft(0, 0.06, u) * soft(0.3, 2, t); h *= 0.35 + u * 0.7; }
+      else { const d = 40 + 250 * (1 - Math.exp(-t / 9)) * q.q; px = ct * d; pz = st * d; py = 4 + q.h * (16 + 22 * soft(0, 9, t)) * (1.25 - q.q * 0.5); size = (14 + 17 * soft(0, 10, t)) * q.j; c = 0.82 + q.h * 0.25; a = 0.6 * soft(0.5, 2.5, t) * (1 - soft(34, 70, t)); h *= 0.12; }
+      h = Math.min(1, Math.max(0, h)); C.copy(q.k === 'skirt' ? STEAM : DUST).multiplyScalar(c).lerp(HOT, Math.min(1, h * 1.25)); const k = 1 + 3.2 * h * h; q.x = x + px; q.y = py; q.z = z + pz; q.s = size; q.cr = C.r * k; q.cg = C.g * k; q.cb = C.b * k; q.a = a * fade; q.r += q.w * dt;
+    }
+    for (const q of this.fire.p) { const f = q.ph + roll; if (q.k === 'cap') { const rr = ring * 0.95 + tube * 0.62 * q.q * Math.cos(f); q.x = x + Math.cos(q.th) * rr; q.z = z + Math.sin(q.th) * rr; q.y = top + tube * 0.45 * q.q * Math.sin(f) - tube * 0.12; q.s = tube * 0.42 * q.j; } else { const rr = (18 + 34 * (1 - Math.exp(-t / 1.3))) * q.q; q.x = x + Math.cos(q.th) * Math.sin(q.ph) * rr; q.z = z + Math.sin(q.th) * Math.sin(q.ph) * rr; q.y = y + top * 0.55 + Math.cos(q.ph) * rr; q.s = 22 * q.j; } const v = q.k === 'cap' ? Math.exp(-t / 5) : Math.exp(-t / 2.1); q.cr = 5.2 * v; q.cg = (0.9 + 2.2 * v) * v; q.cb = 1.5 * v * v; q.a = 0.5 * Math.min(1, v * 1.6) * soft(0, 0.25, t); }
+    for (const P of [this.cloud, this.fire]) { const o = P === this.fire ? fx.hot : fx.lit; P.u.light.value.copy(o.u.light.value); P.u.wet.value = o.u.wet.value; P.u.fogC.value.copy(o.u.fogC.value); P.u.fogD.value = o.u.fogD.value * 0.45; P.update(0, P === this.cloud ? cam : null); }
+  }
+}

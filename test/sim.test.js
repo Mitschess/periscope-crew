@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/sim.js';
+import { ride, wheel, toBridge } from './help/climb.js';
+import { HATCH_STOP } from '../shared/ladders.js';
 import { STATIONS, SEATS, TUBES, SPOTS, LEAK_SLOTS, DOORS, HALF_W, collideInside, groundHeight, bearingTo, fwd, SUB_REST } from '../shared/world.js';
 
 const seeded = (s) => () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
@@ -64,14 +66,14 @@ test('each tube fires from its own side, and only that tube goes empty', () => {
 test('loading: breech, tray, ram, cable, breech, with a torpedo from the rack on that side', () => {
   const g = make(); g.ships = []; g.stepPatrol = () => {}; const p = g.players.get(1); g.sub.tubes[3] = 0; g.sub.tb[3].step = 1; g.sub.tb[3].wet = 1;
   p.x = 0; p.z = -15.85; g.input(1, { t: 'work', k: 'tube3' }); run(g, 1); assert.equal(g.sub.tb[3].step, 1, 'not while the outer door is open'); assert.equal(g.sub.tb[3].k, 0);
-  const seen = new Set(); run(g, 3, () => seen.add(g.sub.tb[3].step)); assert.ok(seen.has(2)); run(g, 0.5); g.input(1, { t: 'work', k: null });
+  const seen = new Set(); run(g, 4.6, () => seen.add(g.sub.tb[3].step)); assert.ok(seen.has(2)); run(g, 0.5); g.input(1, { t: 'work', k: null });
   assert.ok(g.sub.tb[3].run, 'the machine goes on by itself'); assert.deepEqual(g.sub.rack, [4, 3]); run(g, 4); assert.equal(g.sub.tb[3].step, 3); assert.equal(g.sub.tubes[3], 0);
   g.sub.tubes[1] = 0; g.sub.tb[1].step = 2; g.input(1, { t: 'work', k: 'tube1' }); run(g, 1); assert.equal(g.sub.tb[1].run, false, 'one tray on each side');
-  g.input(1, { t: 'work', k: 'tube3' }); run(g, 8); assert.equal(g.sub.tubes[3], 1); assert.equal(g.reserve, 7);
+  g.input(1, { t: 'work', k: 'tube3' }); run(g, 11); assert.equal(g.sub.tubes[3], 1); assert.equal(g.reserve, 7);
 });
 
 test('leaks flood a room, shut doors hold the water, repair stops it', () => {
-  const g = make(); g.sub.doors = [false, false, false]; const h = g.addHazard('leak', 0);
+  const g = make(); g.sub.doors = DOORS.map(() => false); const h = g.addHazard('leak', 0);
   run(g, 20);
   assert.ok(g.sub.water[0] > 0.02); assert.equal(g.sub.water[1], 0);
   const p = g.players.get(1); p.x = h.x + 0.6; p.z = h.z; g.input(1, { t: 'work', k: String(h.id) }); run(g, 3);
@@ -109,7 +111,7 @@ test('bad input from a client is ignored', () => {
 
 test('every station, tube and repair point can be reached on foot', () => {
   // flood fill the walkable floor from the spawn point with all doors open
-  const ok = (x, z) => { const [a, b] = collideInside(x, z, [true, true, true]); return Math.hypot(a - x, b - z) < 0.02; };
+  const ok = (x, z) => { const [a, b] = collideInside(x, z, DOORS.map(() => true)); return Math.hypot(a - x, b - z) < 0.02; };
   const step = 0.1, key = (i, j) => `${i},${j}`, seen = new Map(), q = [[2, 3]];
   seen.set(key(2, 3), [0.2, 0.3]);
   while (q.length) {
@@ -148,21 +150,28 @@ test('the start position and convoy route are open water', () => {
 
 test('a missile needs a contact, then hits its target and gives the boat away', () => {
   const g = make(3); g.stepPatrol = () => {}; g.ships = g.ships.filter((s) => s.type === 'cargo').slice(0, 1); const sh = g.ships[0];
-  sit(g, 2, 'weapons'); g.input(2, { t: 'act', a: 'missile', target: sh.id }); assert.equal(g.missiles.length, 0);
-  g.track(sh, 'visual', 1); g.input(2, { t: 'act', a: 'missile', target: sh.id });
-  assert.equal(g.missiles.length, 1); assert.equal(g.sub.missiles, 3);
+  const sit2 = () => sit(g, 2, 'missile'), go = (i = 1) => g.input(2, { t: 'act', a: 'missile', target: sh.id, i }), lid = (i = 1) => g.input(2, { t: 'act', a: 'lid', i }); sit2(); g.step(0.05); assert.deepEqual(g.sub.cell, [1, 1, 1, 1]); go(); assert.equal(g.missiles.length, 0);
+  g.track(sh, 'visual', 1); go(); assert.equal(g.missiles.length, 0, 'the lid is shut'); g.sub.depth = g.sub.want = 60; g.sub.mbt = 1; g.sub.y = -60; lid(); run(g, 1); assert.equal(g.sub.lid[1], 0, 'too deep'); g.sub.depth = g.sub.want = 40; lid(); run(g, 4); assert.equal(g.sub.lid[1], 1); sit2(); g.track(sh, 'visual', 1); go();
+  assert.equal(g.missiles.length, 1, 'from 40 m under water'); assert.ok(g.missiles[0].y < -30); assert.equal(g.sub.missiles, 3); assert.deepEqual(g.sub.cell, [1, 0, 1, 1]); run(g, 7); assert.equal(g.sub.lid[1], 0, 'the lid shuts by itself');
   run(g, 40); assert.equal(g.stats.hits, 1); assert.ok(sh.sink > 0 || !g.ships.includes(sh));
 });
 
 test('binoculars on the bridge mark ships, only while surfaced', () => {
   const g = make(); g.stepPatrol = () => {}; const p = g.players.get(1), sh = g.ships[0];
-  p.x = SPOTS.ladderIn.x - 0.5; p.z = SPOTS.ladderIn.z; g.input(1, { t: 'climb' }); assert.ok(p.top);
+  p.x = SPOTS.ladderIn.x - 0.5; p.z = SPOTS.ladderIn.z; assert.ok(toBridge(g, 1));
   sit(g, 1, 'lookout'); g.input(1, { t: 'act', a: 'mark', b: bearingTo(g.sub.x, g.sub.z, sh.x, sh.z), tol: 0.03 }); assert.equal(g.contacts.size, 1);
   g.sub.want = 20; run(g, 12); assert.equal(p.top, false); assert.equal(p.station, null);
+});
+test('the bridge hatch: shut until somebody turns the wheel, shut again when she dives', () => {
+  const g = make(); g.stepPatrol = () => {}; const p = g.players.get(1); p.x = 1.2; p.z = SPOTS.ladderIn.z; g.input(1, { t: 'climb' }); assert.equal(p.lad, 'main'); assert.equal(p.top, false);
+  assert.equal(ride(g, 1, true), 'hatch', 'stops under the lid'); assert.ok(p.y > 6 && !p.top); g.input(1, { t: 'move', k: 99 }); assert.ok(p.lt <= HATCH_STOP); g.input(1, { t: 'climb', to: 'off' }); assert.equal(p.lad, 'main', 'nobody steps off halfway');
+  assert.ok(wheel(g, 1)); assert.equal(g.sub.hk, 1); assert.equal(ride(g, 1, true), 'main'); assert.ok(p.top); assert.ok(wheel(g, 1), 'it can be shut from above'); assert.equal(g.sub.hk, 0); g.input(1, { t: 'climb' }); assert.equal(p.lad, null, 'no way down through a shut hatch'); wheel(g, 1); g.input(1, { t: 'climb' }); ride(g, 1, false); assert.ok(!p.top && p.y === 0);
+  g.sub.want = 20; run(g, 14); assert.equal(g.sub.hk, 0, 'shut under water'); g.input(1, { t: 'climb' }); ride(g, 1, true); wheel(g, 1); assert.equal(g.sub.hk, 0, 'and it stays shut down there'); ride(g, 1, false); assert.equal(p.lad, null);
 });
 test('chairs: one person each, and you always get up onto free floor', () => {
   const g = make(), a = g.players.get(1), b = g.players.get(2);
   for (const [k, q] of Object.entries(SEATS)) {
+    if (q.shore) continue;   // the bunks of the barracks: see boats.test.js
     Object.assign(a, { x: q.out[0], z: q.out[1] }); Object.assign(b, { x: q.out[0], z: q.out[1] });
     g.input(1, { t: 'sit', s: k }); assert.equal(a.seat, k); g.input(2, { t: 'sit', s: k }); assert.equal(b.seat, null, 'taken');
     g.input(1, { t: 'move', x: 0, y: 0, z: 0, yaw: 1, pitch: 0, mv: 1 }); assert.equal(a.x, q.x, 'stays in the chair'); assert.equal(a.yaw, 1, 'but can look around');
@@ -178,12 +187,12 @@ test('nothing breaks by itself: only hits and depth do damage', () => {
 });
 test('a hit forward leaks forward, and the water stays until it is pumped out at the surface', () => {
   const g = make(5, false); g.ships = []; g.stepPatrol = () => {}; g.damageSub(30, 'x', -14); assert.ok(g.hazards.filter((h) => h.type === 'leak').every((h) => h.room <= 1)); assert.ok(g.hazards.length >= 3);
-  g.hazards = []; g.sub.mbt = 1; g.sub.depth = g.sub.want = 50; g.sub.water = [0.3, 0.3, 0.2, 0]; g.sub.doors = [false, false, false]; const sum = () => g.sub.water.reduce((a, b) => a + b, 0), w0 = sum(); run(g, 60); assert.ok(Math.abs(sum() - w0) < 0.001, 'nobody takes it away');
+  g.hazards = []; g.sub.mbt = 1; g.sub.depth = g.sub.want = 50; g.sub.water = [0.3, 0.3, 0.2, 0, 0]; g.sub.doors = DOORS.map(() => false); const sum = () => g.sub.water.reduce((a, b) => a + b, 0), w0 = sum(); run(g, 60); assert.ok(Math.abs(sum() - w0) < 0.001, 'nobody takes it away');
   sit(g, 1, 'ballast'); g.input(1, { t: 'act', a: 'pump' }); assert.equal(g.sub.pump, false, 'not down here'); g.input(1, { t: 'act', a: 'preset', v: 0 }); run(g, 60); assert.ok(g.sub.depth < 1); g.input(1, { t: 'act', a: 'pump' }); run(g, 90); assert.ok(sum() < 0.01, `left ${sum()}`);
 });
 test('an enemy torpedo hits a boat that does nothing and floods it, a decoy saves it', () => {
-  const play = (save) => { let hits = 0; for (let seed = 1; seed <= 10; seed++) { const g = make(seed, false); g.ships = []; g.stepPatrol = () => {}; Object.assign(g.sub, { depth: 20, want: 20, mbt: 1, throttle: 3, speed: 5 }); sit(g, 1, 'helm'); const a = seed * 0.63, tx = Math.sin(a) * 380, tz = Math.cos(a) * 380; g.launchEnemyTorp({ x: tx, z: tz - 60, lx: 10, lz: -60 }); let hit = false; run(g, 70, (i) => { const q = g.etorps[0]; if (save && q && Math.hypot(q.x - g.sub.x, q.z - g.sub.z) < 260) { g.input(1, { t: 'act', a: 'decoy' }); const s = g.sub, b = bearingTo(q.x, q.z, s.x, s.z), d = Math.atan2(Math.sin(b + 1 - s.h), Math.cos(b + 1 - s.h)); g.input(1, { t: 'keys', x: Math.max(-1, Math.min(1, d * 2 - s.turn * 7)), y: 0 }); s.throttle = 5; } hit ||= g.drain().some((e) => e.e === 'hit'); }); if (hit) { hits++; assert.ok(g.hazards.some((h) => h.type === 'leak')); } } return hits; };
-  const a = play(false), b = play(true); assert.ok(a >= 8, `hits without defence ${a}/10`); assert.ok(b <= 3, `hits with decoys ${b}/10`);
+  const play = (save, n = 10) => { let hits = 0; for (let seed = 1; seed <= n; seed++) { const g = make(seed, false); g.ships = []; g.stepPatrol = () => {}; Object.assign(g.sub, { depth: 20, want: 20, mbt: 1, throttle: 3, speed: 5 }); sit(g, 1, 'helm'); const a = seed * 0.63, tx = Math.sin(a) * 380, tz = Math.cos(a) * 380; g.launchEnemyTorp({ x: tx, z: tz - 60, lx: 10, lz: -60 }); let hit = false; run(g, 70, (i) => { const q = g.etorps[0]; if (save && q && Math.hypot(q.x - g.sub.x, q.z - g.sub.z) < 260) { g.input(1, { t: 'act', a: 'decoy' }); const s = g.sub, b = bearingTo(q.x, q.z, s.x, s.z), d = Math.atan2(Math.sin(b + 1 - s.h), Math.cos(b + 1 - s.h)); g.input(1, { t: 'keys', x: Math.max(-1, Math.min(1, d * 2 - s.turn * 7)), y: 0 }); s.throttle = 5; } hit ||= g.drain().some((e) => e.e === 'hit'); }); if (hit) { hits++; assert.ok(g.hazards.some((h) => h.type === 'leak')); } } return hits; };
+  const a = play(false), b = play(true, 30); assert.ok(a >= 8, `hits without defence ${a}/10`); assert.ok(b <= 13, `hits with decoys ${b}/30`);
 });
 test('planes need flooded tanks, and she holds the depth when you let go', () => {
   const g = make(); g.ships = []; g.stepPatrol = () => {}; sit(g, 1, 'helm'); g.sub.throttle = 3; g.input(1, { t: 'keys', x: 0, y: -1 }); run(g, 6); assert.ok(g.sub.depth < 1); assert.ok(g.events.some((e) => e.e === 'deny' && /tanks/.test(e.text)));

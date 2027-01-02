@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { puffTexture } from './ocean.js';
 import { seaCore, seaUniforms } from './sea/water.js';
 import { bubbleTexture } from './sea/bubbles.js';
+import { hull, halfAt } from '/shared/boats.js';
 const C = new THREE.Color(), R = (a, b) => a + Math.random() * (b - a);
-class Pool {
+export class Pool {
   constructor(scene, map, add, MAX = 1100) { this.max = MAX;
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); g.setAttribute('pa', this.a); g.setAttribute('pc', this.b); g.setAttribute('pr', this.c);
@@ -29,14 +30,14 @@ export class FX {
   /** What our own boat does to the water: cavitation behind the pump-jet, air leaving the tanks, spray at the bow, spindrift in a storm. */
   boat(dt, cam) {
     const e = this.env, b = e.raw[0]; if (!b || e.hidden) { this.was = null; return; } const y = b.y ?? e.hullY, s = Math.abs(b.sp), fx = Math.sin(b.h), fz = -Math.cos(b.h), rate = this.was == null || dt <= 0 ? 0 : (y - this.was) / dt, up = this.up = (this.up || 0) + ((Math.abs(rate) > 12 ? 0 : rate) - (this.up || 0)) * Math.min(1, dt * 3), due = (k, n) => { this[k] = (this[k] || 0) + n * dt; const c = Math.floor(this[k]); this[k] -= c; return Math.min(c, 30); }; this.was = y;
-    const depth = -1.9 - y, at = (a, r, h) => [b.x + fx * a - fz * r, y + h, b.z + fz * a + fx * r];
+    const mid = (hull.stern - hull.bow) / 2 - 3, aft = mid - hull.stern - 1, long = hull.len / 76, depth = -1.9 - y, at = (a, r, h) => [b.x + fx * a - fz * r, y + h, b.z + fz * a + fx * r];
     if (e.under > 0.02) {
-      const cav = Math.min(1, Math.max(0, (s - 3.2) / 5)) * Math.exp(-Math.max(0, depth) / 45); for (let i = due('dC', 150 * cav); i--;) { const a = R(0, 6.28), q = R(0.4, 1.9), p = at(-42, Math.cos(a) * q, Math.sin(a) * q), v = R(1, 3.5); this.air.add({ x: p[0], y: p[1], z: p[2], vx: -fx * v + R(-0.4, 0.4), vy: R(-0.3, 0.4), vz: -fz * v + R(-0.4, 0.4), g: -0.22, drag: 0.5, s: R(0.25, 0.7), grow: R(0.15, 0.4), life: R(1.6, 5) * (0.5 + cav), a: 0.5 * cav + 0.1, top: true }); }
-      for (let i = due('dP', 16 * cav); i--;) { const p = at(-43, R(-1.2, 1.2), R(-1.2, 1.2)); this.lit.add({ x: p[0], y: p[1], z: p[2], vx: -fx * 2, vz: -fz * 2, drag: 0.4, g: -0.05, s: R(0.9, 1.6), grow: 0.55, life: R(2.5, 5), a: 0.13 * cav, c: '#ffffff', top: true }); }
-      const dive = depth > 0.2 && depth < 16 ? Math.min(1, Math.max(0, -up - 0.25) * 1.4) * (1 - depth / 18) : 0; for (let i = due('dV', 170 * dive); i--;) { const k = Math.floor(R(0, 4)), p = at([20, 11, -14, -24][k] + R(-0.6, 0.6), (Math.random() < 0.5 ? -1 : 1) * R(1, 1.9), 3.7); this.air.add({ x: p[0], y: p[1], z: p[2], vx: R(-0.5, 0.5), vy: R(1.5, 4.5), vz: R(-0.5, 0.5), g: -1, drag: 0.5, s: R(0.2, 0.55), grow: R(0.15, 0.5), life: R(1.5, 4), a: 0.6, top: true }); }
-      const blow = depth > 0.5 ? Math.min(1, Math.max(0, up - 1.3) * 0.8) : 0; for (let i = due('dB', 200 * blow); i--;) { const r = Math.random() < 0.5 ? -1 : 1, p = at(R(-26, 23), r * R(2.8, 4.1), R(-3.2, -1)); this.air.add({ x: p[0], y: p[1], z: p[2], vx: -fz * r * R(0.4, 1.6), vy: R(1, 3.5), vz: fx * r * R(0.4, 1.6), g: -1.4, drag: 0.5, s: R(0.3, 0.8), grow: R(0.2, 0.6), life: R(1.5, 4.5), a: 0.6, top: true }); }
+      const cav = Math.min(1, Math.max(0, (s - 3.2) / 5)) * Math.exp(-Math.max(0, depth) / 45); for (let i = due('dC', 150 * cav); i--;) { const a = R(0, 6.28), q = R(0.4, 1.9), p = at(aft, Math.cos(a) * q + (hull.tail === 'twin' ? (i % 2 ? 3.9 : -3.9) : 0), hull.cy + Math.sin(a) * q), v = R(1, 3.5); this.air.add({ x: p[0], y: p[1], z: p[2], vx: -fx * v + R(-0.4, 0.4), vy: R(-0.3, 0.4), vz: -fz * v + R(-0.4, 0.4), g: -0.22, drag: 0.5, s: R(0.25, 0.7), grow: R(0.15, 0.4), life: R(1.6, 5) * (0.5 + cav), a: 0.5 * cav + 0.1, top: true }); }
+      for (let i = due('dP', 16 * cav); i--;) { const p = at(aft - 1, R(-1.2, 1.2), hull.cy + R(-1.2, 1.2)); this.lit.add({ x: p[0], y: p[1], z: p[2], vx: -fx * 2, vz: -fz * 2, drag: 0.4, g: -0.05, s: R(0.9, 1.6), grow: 0.55, life: R(2.5, 5), a: 0.13 * cav, c: '#ffffff', top: true }); }
+      const dive = depth > 0.2 && depth < 16 ? Math.min(1, Math.max(0, -up - 0.25) * 1.4) * (1 - depth / 18) : 0; for (let i = due('dV', 170 * dive); i--;) { const k = Math.floor(R(0, 4)), p = at([20, 11, -14, -24][k] * long + R(-0.6, 0.6), (Math.random() < 0.5 ? -1 : 1) * R(1, 1.9), 3.7); this.air.add({ x: p[0], y: p[1], z: p[2], vx: R(-0.5, 0.5), vy: R(1.5, 4.5), vz: R(-0.5, 0.5), g: -1, drag: 0.5, s: R(0.2, 0.55), grow: R(0.15, 0.5), life: R(1.5, 4), a: 0.6, top: true }); }
+      const blow = depth > 0.5 ? Math.min(1, Math.max(0, up - 1.3) * 0.8) : 0; for (let i = due('dB', 200 * blow); i--;) { const r = Math.random() < 0.5 ? -1 : 1, p = at(R(-26, 23) * long, r * (hull.half - R(0.2, 1.5)), hull.cy + R(-3.2, -1)); this.air.add({ x: p[0], y: p[1], z: p[2], vx: -fz * r * R(0.4, 1.6), vy: R(1, 3.5), vz: fx * r * R(0.4, 1.6), g: -1.4, drag: 0.5, s: R(0.3, 0.8), grow: R(0.2, 0.6), life: R(1.5, 4.5), a: 0.6, top: true }); }
     } else {
-      const wet = depth < 1.6 ? Math.min(1, Math.max(0, (s - 1.5) / 6)) * (0.6 + 0.5 * e.amp) : 0; for (let i = due('dS', 60 * wet); i--;) { const r = Math.random() < 0.5 ? -1 : 1, a = R(17, 26.5), w = Math.sqrt(Math.max(0, 1 - ((a - 8) / 19.5) ** 2)) * 3.9 + 0.9, x = b.x + fx * (a + 7) - fz * r * w, z = b.z + fz * (a + 7) + fx * r * w; this.lit.add({ x, y: e.height(x, z, e.U.uTime.value) * 0.6 + 0.1, z, vx: -fz * r * R(0.6, 2.6) + fx * s * 0.4, vy: R(0.8, 3.4) * (0.5 + wet), vz: fx * r * R(0.6, 2.6) + fz * s * 0.4, g: 6, drag: 0.5, s: R(0.06, 0.24), grow: R(0.4, 1.1), life: R(0.35, 0.8), a: R(0.06, 0.18), c: '#f2f7f8', sea: true }); }
+      const wet = depth < 1.6 ? Math.min(1, Math.max(0, (s - 1.5) / 6)) * (0.6 + 0.5 * e.amp) : 0; for (let i = due('dS', 60 * wet); i--;) { const r = Math.random() < 0.5 ? -1 : 1, a = hull.bow - R(1.5, 11), w = halfAt(1.9, -a) + 0.9, x = b.x + fx * (a + mid) - fz * r * w, z = b.z + fz * (a + mid) + fx * r * w; this.lit.add({ x, y: e.height(x, z, e.U.uTime.value) * 0.6 + 0.1, z, vx: -fz * r * R(0.6, 2.6) + fx * s * 0.4, vy: R(0.8, 3.4) * (0.5 + wet), vz: fx * r * R(0.6, 2.6) + fz * s * 0.4, g: 6, drag: 0.5, s: R(0.06, 0.24), grow: R(0.4, 1.1), life: R(0.35, 0.8), a: R(0.06, 0.18), c: '#f2f7f8', sea: true }); }
       if (e.amp > 1.7 && cam) for (let i = due('dW', 46 * (e.amp - 1.5)); i--;) { const a = R(0, 6.28), d = R(4, 75), x = cam.x + Math.cos(a) * d, z = cam.z + Math.sin(a) * d, h = e.height(x, z, e.U.uTime.value); if (h < 0.42 * e.amp) continue; const v = R(6, 12); this.lit.add({ x, y: h + 0.1, z, vx: -0.86 * v, vy: R(0.3, 1.6), vz: -0.51 * v, g: 1.6, drag: 0.5, s: R(0.12, 0.45), grow: R(0.8, 1.8), life: R(0.6, 1.5), a: R(0.06, 0.2), c: '#e9eff1' }); }
     }
   }
@@ -63,6 +64,8 @@ export class FX {
   dust(z, n = 46) { for (let i = 0; i < n; i++) this.lit.add({ x: R(-1.7, 1.7), y: R(2.25, 2.5), z: z + R(-4, 4), vx: R(-0.12, 0.12), vy: R(-0.3, 0), vz: R(-0.12, 0.12), g: R(0.25, 1.1), drag: 0.9, s: R(0.012, 0.05), grow: R(0.02, 0.16), life: R(1.4, 4), a: R(0.16, 0.5), c: '#b9b5aa' }); }
   mist(x, y, z, n = 34, k = 1) { for (let i = 0; i < n; i++) this.lit.add({ x, y, z, vx: R(-0.9, 0.9) * k, vy: R(-0.3, 0.9) * k, vz: R(0.6, 3) * k, drag: 1.8, g: 0.1, s: R(0.06, 0.16), grow: R(0.25, 0.6), life: R(0.8, 2.6), a: R(0.12, 0.34), c: '#e4ebee' }); }
   sparks(x, y, z, n = 40) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), v = R(0.5, 3.2); this.hot.add({ x, y, z, vx: Math.cos(a) * v, vy: R(-0.5, 2.6), vz: Math.sin(a) * v, g: 7, drag: 0.4, s: R(0.006, 0.016), life: R(0.25, 0.9), k: 9, c: i % 3 ? '#ffc468' : '#fff0c8' }); } }
+  /** A whale breathes out: a tall bushy jet of mist. ahead: it leans, as with sperm whales */
+  spout(x, z, s = 1, lean = false) { this.jobs.push({ t: 0.75, f: () => { for (let i = 0; i < 4; i++) { const a = R(0, 6.28), v = R(0, 0.9) * s; this.lit.add({ x: x + R(-0.2, 0.2), y: 0.6, z: z + R(-0.2, 0.2), vx: Math.cos(a) * v + (lean ? 3 : 0.3), vy: R(6, 11.5) * Math.sqrt(s), vz: Math.sin(a) * v, g: 7.5, drag: 0.8, s: R(0.2, 0.5) * s, grow: 1.1 * s, life: R(1.4, 2.8), a: 0.5, c: '#f1f5f6' }); } } }); }
   splash(x, z, s = 0.35) { this.column(x, z, s); }
   deep(x, y, z) { this.burst(x, y, z, 1); }
   /** A gas bubble under water: a flash, a white ball that swells, falls back and breaks up into rising air. */
@@ -82,8 +85,9 @@ export class FX {
   }
   /** Acoustic countermeasure: a fizzing canister. Call it several times a second while it runs. */
   decoy(x, y, z) {
-    for (let i = 0; i < 12; i++) { const a = R(0, 6.28), u = R(-1, 1), v = R(0.5, 3.2); this.air.add({ x, y, z, vx: Math.cos(a) * v, vy: u * v * 0.7 + 0.4, vz: Math.sin(a) * v, drag: 1.3, g: -0.5, s: R(0.14, 0.6), grow: R(0.12, 0.42), life: R(1.4, 4.2), a: 0.62, top: true }); }
-    for (let i = 0; i < 2; i++) this.lit.add({ x, y, z, vx: R(-1, 1), vy: R(0.1, 1), vz: R(-1, 1), drag: 0.9, g: -0.25, s: R(0.5, 1), grow: R(0.5, 0.9), life: R(1.6, 3.2), a: 0.24, c: '#ffffff', top: true });
+    // the gas leaves through the holes near the head and goes up, so that the turning body below it stays in sight
+    for (let i = 0; i < 7; i++) { const a = R(0, 6.28), v = R(0.3, 1.5); this.air.add({ x: x + Math.cos(a) * 0.25, y: y + R(0.5, 1.3), z: z + Math.sin(a) * 0.25, vx: Math.cos(a) * v, vy: R(0.5, 1.8), vz: Math.sin(a) * v, drag: 0.9, g: -0.7, s: R(0.07, 0.34), grow: R(0.1, 0.34), life: R(1.6, 4.6), a: 0.6, top: true }); }
+    this.lit.add({ x, y: y + 1.6, z, vx: R(-0.6, 0.6), vy: R(0.6, 1.5), vz: R(-0.6, 0.6), drag: 0.7, g: -0.3, s: R(0.4, 0.8), grow: R(0.5, 0.9), life: R(1.6, 3.2), a: 0.2, c: '#ffffff', top: true });
   }
   /** The swirl a boat leaves when it turns hard at speed: a slow whirl of churned water and fine air that holds together for a while. */
   knuckle(x, y, z) {

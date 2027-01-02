@@ -39,16 +39,34 @@ export const CREWC = ['#5b82ff', '#e6eaee', '#f0693f', '#62b866', '#a07be6', '#e
 /** mv: walk speed 0..2, station, carry, work, down, sit: booleans */
 export function animateCrew(f, dt, s) {
   f.t += dt * (2.2 + s.mv * 3.2); const mv = Math.min(1, s.mv), ph = f.t * 1.7, sw = Math.sin(ph) * mv, k = Math.min(1, dt * 11), L = (o, a, v) => { o.rotation[a] += (v - o.rotation[a]) * k; }, w = Math.sin(f.t * 3);
+  if (s.lie) return lying(f, dt, s, k);
+  if (s.swim) return swimmer(f, dt, s, k); f.body.position.z = 0;
   for (const [i, d] of [[0, 1], [1, -1]]) {
-    if (s.sit) { L(f.legs[i], 'x', 1.42); L(f.legs[i], 'y', -d * 0.1); L(f.legs[i].knee, 'x', -1.5 + d * 0.06); } else { L(f.legs[i], 'y', 0); L(f.legs[i], 'z', (i ? 1 : -1) * 0.035); L(f.legs[i], 'x', sw * d * 0.55); L(f.legs[i].knee, 'x', -Math.max(0, Math.sin(ph + (d > 0 ? -1.2 : PI - 1.2))) * 0.85 * mv - 0.04); }
+    if (s.climb) { const u = s.climb.y * 1.6 + (i ? 0.5 : 0), c = Math.sin(u * PI * 2), h = Math.cos(u * PI * 2), q = Math.min(1, dt * 20), A = (o, a, v) => { o.rotation[a] += (v - o.rotation[a]) * q; }, r = f.arms[i]; A(f.legs[1 - i], 'x', 0.72 + c * 0.42); A(f.legs[1 - i], 'y', 0); A(f.legs[1 - i].knee, 'x', -1.15 - c * 0.5); A(r, 'x', s.climb.hold ? 2.2 + c * 0.42 : 1.1); A(r.elbow, 'x', s.climb.hold ? 0.62 - c * 0.4 : 0.8); A(r, 'z', (i ? 1 : -1) * 0.1); A(r, 'y', 0); continue; }
+    if (s.low) { L(f.legs[i], 'x', 1.9 + d * 0.06 + sw * d * 0.34); L(f.legs[i], 'y', d * 0.2); L(f.legs[i].knee, 'x', -1.8 - d * 0.1 - Math.max(0, -sw * d) * 0.3); } else if (s.sit) { L(f.legs[i], 'x', 1.42); L(f.legs[i], 'y', -d * 0.1); L(f.legs[i].knee, 'x', -1.5 + d * 0.06); } else { L(f.legs[i], 'y', 0); L(f.legs[i], 'z', (i ? 1 : -1) * 0.035); L(f.legs[i], 'x', sw * d * 0.55); L(f.legs[i].knee, 'x', -Math.max(0, Math.sin(ph + (d > 0 ? -1.2 : PI - 1.2))) * 0.85 * mv - 0.04); }
     const busy = s.station || s.work || s.carry || s.rest, a = s.rest ? 0.34 + Math.sin(f.t * 0.5 + i * 2) * 0.03 : s.sit ? 0.62 + Math.sin(f.t * 0.9 + i * 2) * 0.07 : s.carry ? 0.42 : s.work ? (i ? 1.05 + w * 0.22 : 0.85) : s.station ? 0.42 + Math.sin(f.t * 0.9 + i * 2) * 0.05 : -sw * d * 0.5 + 0.03, e = s.rest ? 1.02 + Math.sin(f.t * 0.7 + i) * 0.03 : s.sit ? 0.78 + Math.sin(f.t * 1.3 + i) * 0.08 : s.carry ? 0.72 : s.work ? (i ? 0.75 - w * 0.3 : 0.9) : s.station ? 1.15 + Math.sin(f.t * 1.3 + i) * 0.06 : 0.28 + mv * 0.45;
     const c = i && s.crank?.on > 0.3 ? s.crank : null;   // the right hand goes round with the valve
     if (c) { reachFor(f, f.arms[1], c, Math.min(1, dt * 14)); continue; }
     L(f.arms[i], 'x', a); L(f.arms[i].elbow, 'x', e); L(f.arms[i], 'z', (i ? 1 : -1) * (s.work && i ? 0.56 : busy ? 0.06 : 0.15)); L(f.arms[i], 'y', busy ? (i ? 1 : -1) * 0.18 : 0);
   }
   f.body.position.y = Math.abs(Math.sin(ph)) * 0.022 * mv - 0.008 * mv + Math.sin(f.t * 0.5) * 0.003; f.body.rotation.y = -sw * 0.07;
-  f.body.rotation.x += ((s.down ? -1.5 : s.crank?.on > 0.3 ? -0.2 : s.mv > 0.1 ? -0.05 : 0) - f.body.rotation.x) * k; if (s.down) f.body.position.y = 0.2; f.drop = (f.drop || 0) + ((s.sit ? 1 : 0) - (f.drop || 0)) * k; f.body.position.y -= f.drop * 0.235; f.body.position.z = f.drop * 0.07; f.tag.position.y = 2.1 - f.drop * 0.235;
-  f.head.rotation.x = clamp(s.pitch * 0.6, -0.5, 0.5); f.head.rotation.y += ((s.turn ?? 0) + busyLook(f.t) * (mv > 0.1 || s.turn ? 0.3 : 1) - f.head.rotation.y) * Math.min(1, dt * 4); f.held.visible = !!s.carry && !s.box; if (f.wrench) { f.wrench.visible = !!s.work; f.arms.forEach((h, i) => { h.fist.visible = s.carry || (i > 0 && (!!s.work || s.crank?.on > 0.3)); h.rest.visible = !h.fist.visible; h.fist.rotation.y = s.carry ? (i ? -1 : 1) * PI / 2 : 0; }); } for (const e of f.eyes) { e.rotation.y = Math.sin(f.t * 0.61) * 0.16 + Math.sin(f.t * 1.7) * 0.05; e.rotation.x = Math.sin(f.t * 0.43 + 1) * 0.05; }
+  f.body.rotation.x += ((s.down ? -1.5 : s.crank?.on > 0.3 ? -0.2 : s.low ? -0.42 : s.mv > 0.1 ? -0.05 : 0) - f.body.rotation.x) * k; if (s.down) f.body.position.y = 0.2; f.drop = (f.drop || 0) + ((s.sit ? 1 : 0) - (f.drop || 0)) * k; f.body.position.y -= f.drop * 0.235; f.body.position.z = f.drop * 0.07; f.bend = (f.bend || 0) + ((s.low ? 1 : 0) - (f.bend || 0)) * k; f.body.position.y -= f.bend * 0.31; f.body.position.z += f.bend * 0.5; f.tag.position.y = 2.1 - f.drop * 0.235 - f.bend * 0.45;
+  f.head.rotation.x = clamp(s.pitch * 0.6, -0.5, 0.5); f.head.rotation.y += ((s.turn ?? 0) + busyLook(f.t) * (mv > 0.1 || s.turn ? 0.3 : 1) - f.head.rotation.y) * Math.min(1, dt * 4); f.held.visible = !!s.carry && !s.box; if (f.wrench) { f.wrench.visible = !!s.work; f.arms.forEach((h, i) => { h.fist.visible = s.carry || !!s.climb?.hold || (i > 0 && (!!s.work || s.crank?.on > 0.3)); h.rest.visible = !h.fist.visible; h.fist.rotation.y = s.carry || s.climb?.hold ? (i ? -1 : 1) * PI / 2 : 0; }); } for (const e of f.eyes) { e.rotation.y = Math.sin(f.t * 0.61) * 0.16 + Math.sin(f.t * 1.7) * 0.05; e.rotation.x = Math.sin(f.t * 0.43 + 1) * 0.05; }
+}
+/** On the back in a bunk, hands on the chest. 2: asleep, slow deep breaths */
+function lying(f, dt, s, k) {
+  const S = (o, a, v) => { o.rotation[a] += (v - o.rotation[a]) * k; }, b = Math.sin(f.t * (s.lie === 2 ? 0.42 : 0.7)); f.body.rotation.x += (PI / 2 - f.body.rotation.x) * k; f.body.rotation.y = 0; f.body.position.set(0, 0.17 + b * 0.004, 0); f.drop = f.bend = 0; f.tag.position.y = 0.75;
+  for (const i of [0, 1]) { const d = i ? 1 : -1, l = f.legs[i], a = f.arms[i]; S(l, 'x', i ? 0.02 : 0.28); S(l, 'y', d * -0.1); S(l, 'z', d * 0.06); S(l.knee, 'x', i ? -0.03 : -0.5); S(a, 'x', 0.02 + b * 0.02); S(a, 'z', d * 0.13); S(a, 'y', d * -0.5); S(a.elbow, 'x', 0.42); a.fist.visible = false; a.rest.visible = true; }
+  f.head.rotation.x = 0.16; f.head.rotation.y += ((s.lie === 2 ? 0.3 : 0) - f.head.rotation.y) * k * 0.2; f.held.visible = false; if (f.wrench) f.wrench.visible = false;
+}
+/** In the water. 2: still falling, arms up. 1: treading water, or on the chest with a crawl when moving. */
+function swimmer(f, dt, s, k) {
+  const go = s.swim === 1 ? Math.min(1, s.mv) : 0, ph = f.t * 1.25, S = (o, a, v, q = k) => { o.rotation[a] += (v - o.rotation[a]) * q; }; f.flat = (f.flat || 0) + (go - (f.flat || 0)) * Math.min(1, dt * 4); const u = f.flat, tilt = -1.28 * u;
+  f.body.rotation.x = tilt; f.body.rotation.y = Math.sin(ph) * 0.28 * u; f.body.position.set(0, 1.5 - 1.5 * Math.cos(tilt) + Math.sin(f.t) * 0.03, -1.5 * Math.sin(tilt) * 0.9); f.tag.position.y = 2.1;
+  for (const i of [0, 1]) { const d = i ? 1 : -1, kick = Math.sin(f.t * (2 + go * 2.5) + i * PI), a = f.arms[i], l = f.legs[i]; S(l, 'x', s.swim === 2 ? 0.5 * d : kick * (0.38 - u * 0.14)); S(l, 'y', 0); S(l.knee, 'x', -0.35 - Math.max(0, -kick) * 0.5 * (1 - u * 0.5));
+    if (s.swim === 2) { S(a, 'x', 2.3); S(a, 'z', d * 0.7); S(a.elbow, 'x', 0.3); S(a, 'y', 0); continue; }
+    const turn = ((-ph + i * PI) % (PI * 2) + PI * 2) % (PI * 2), idle = 0.9 + Math.sin(f.t * 1.4 + i * 2) * 0.35; a.rotation.y = d * 0.15; a.rotation.z = d * (0.12 + (1 - u) * (0.75 + Math.sin(f.t * 1.4) * 0.25)); a.rotation.x = idle * (1 - u) + turn * u; a.elbow.rotation.x = 0.55 * (1 - u) + u * (turn > PI ? 0.9 * Math.sin(turn - PI) : 0.25); }
+  f.head.rotation.x = 0.75 * u; f.head.rotation.y = Math.sin(ph) * 0.35 * u; f.held.visible = false; f.wrench.visible = false; f.arms.forEach((h) => { h.fist.visible = false; h.rest.visible = true; });
 }
 /** Bends shoulder and elbow so that the fist is where the hand on the valve has to be. */
 const _T = new THREE.Vector3(), _H = new THREE.Vector3(), _Q = new THREE.Quaternion(), UP = 0.28, FORE = 0.33;
@@ -57,4 +75,6 @@ function reachFor(f, arm, c, k) {
   const d = clamp(_T.length(), 0.2, UP + FORE - 0.004), b = PI - Math.acos(clamp((UP * UP + FORE * FORE - d * d) / (2 * UP * FORE), -1, 1)); _H.set(0, -UP - FORE * Math.cos(b), -FORE * Math.sin(b)).normalize();
   arm.quaternion.slerp(_Q.setFromUnitVectors(_H, _T.normalize()), k); arm.elbow.rotation.x += (b - arm.elbow.rotation.x) * k;
 }
+/** Hand i closes around a place in the world: a broom, a wheel, a handle */
+export function hold(f, i, v, k = 1) { const a = f.arms[i]; reachFor(f, a, { x: v.x - 0.1, y: v.y, z: v.z - 0.02, a: 0, lift: 0 }, k); a.fist.visible = true; a.rest.visible = false; a.fist.rotation.y = (i ? -1 : 1) * PI / 2; }
 const busyLook = (t) => (Math.sin(t * 0.23) + Math.sin(t * 0.37 + 2)) * 0.16;

@@ -71,7 +71,7 @@ let M;
 export function materials() {
   if (M) return M;
   const std = (k, metal, bump, rough = 1) => new THREE.MeshStandardMaterial({ ...SURF[k](), metalness: metal, roughness: rough, vertexColors: true, normalScale: new THREE.Vector2(bump, bump) });
-  M = { paint: std('paint', 0, 0.22), panel: std('panel', 0.05, 0.55), metal: std('metal', 0.85, 0.2), plate: std('plate', 0, 0.9), wood: std('wood', 0, 0.5), tile: std('tile', 0, 0.9), hull: std('hull', 0.1, 0.9), corr: std('corr', 0.05, 1), cloth: std('cloth', 0, 0.8), skin: std('skin', 0, 0.5), vinyl: std('vinyl', 0, 0.5), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1 }) };
+  M = { paint: std('paint', 0, 0.22), panel: std('panel', 0.05, 0.55), metal: std('metal', 0.85, 0.2), plate: std('plate', 0, 0.9), wood: std('wood', 0, 0.5), tile: std('tile', 0, 0.9), hull: std('hull', 0.1, 0.9), corr: std('corr', 0.05, 1), cloth: std('cloth', 0, 0.8), skin: std('skin', 0, 0.5), vinyl: std('vinyl', 0, 0.5), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: blinker(), dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1 }) };
   return M;
 }
 
@@ -80,18 +80,32 @@ const AGE = {
   paint: 'float scuff=smoothstep(.72,.8,b*.6+a*.36+low*.08+(d-.5)*.3); c=mix(c,c*.72,scuff); R=mix(R,1.25,scuff); grime=((a-.46)*.9+(st-.5)*.45+low*.45+(b-.5)*.35)*.7;',
   panel: 'float seam=1.-smoothstep(.5,.86,sampledDiffuseColor.r), chip=b*.55+a*.4+low*.12+seam*.16+(d-.5)*.3; rust=smoothstep(.845,.875,chip); rim=smoothstep(.815,.845,chip)-rust; grime=((a-.44)*1.+(st-.5)*.7+low*.6+seam*.35+(b-.5)*.35)*.72; float run=smoothstep(.56,.8,n3(vec3(q.x*21.,q.y*.9,q.z*21.)))*smoothstep(.47,.66,f3(q*vec3(3.,.8,3.)+7.)); c=mix(c,c*vec3(.7,.6,.5),run*.3);',
   metal: 'rust=smoothstep(.66,.76,b*.6+a*.4+low*.06+(d-.5)*.22)*.85*(1.-smoothstep(.1,.24,dot(c,vec3(.33)))); c*=.58+.55*a; grime=(a-.45)+(b-.5)*.9+low*.4; M*=1.-rust; c=mix(c,c*1.25,smoothstep(.6,.8,d)*.3);',
+  cloth: '',
   floor: 'float side=smoothstep(1.2,2.25,abs(q.x)); grime=(a-.42)*1.2+side*.6+(b-.5)*.6; float wet=smoothstep(.66,.78,f3(q*vec3(1.1,1.,.8)+40.)+(b-.5)*.08); c*=1.-.25*wet; R=mix(R,.07,wet); rust*=1.-wet*.5;',
+};
+/** The hole in the ceiling over the ladder: panels and frames are not drawn inside it. */
+const WELL = (top) => `if(vQ.y>2.27&&vQ.y<${top}&&length(vQ.xz-vec2(1.42,.95))<.45) discard;`;
+/** 1 inside a Russian boat: grey paint turns cream and yellow-green, floors brown or yellow, dark cloth becomes brown leather. Only the rooms use it. */
+export const russian = { value: 0 };
+const REPAINT = {
+  panel: 'if(vQ.z>2.5&&vQ.z<8.5&&l<.36) k=vec3(.22,.095,.035)*(.75+.5*n3(vec3(vQ.x*3.,vQ.y*34.,vQ.z*2.2))); else if(s<.14) k=l>.36?vec3(.72,.62,.38):vec3(.37,.4,.2);',
+  paint: 'if(s<.075&&l>.085) k=vec3(1.07,1.,.62)*pow(l,.62)*.84; else if(k.b-k.r>.03&&k.b-k.r<.16&&l<.25) k=vec3(.21,.27,.16);',
+  metal: 'if(vQ.y>2.02&&l>.05&&s<.16&&length(vQ.xz-vec2(0.,-2.4))>.42){ k=vec3(.66,.56,.33)*(.55+l); rM=.12; }',
+  cloth: 'if(l>.006&&l<.06){ k=vec3(.095,.037,.016)*(.8+l*12.); }',
+  floor: 'if(vQ.z<-8.5) k=vec3(.46,.31,.07); else if(vQ.z<8.5) k=vec3(.27,.135,.075); else k=vec3(.3,.29,.2);',
 };
 function aged(m, kind) {
   const w = m.clone(); w.customProgramCacheKey = () => 'aged' + kind; w.onBeforeCompile = (s) => {
-    useNoise(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ; ${NOISE} float aR, aM;`).replace('#include <color_fragment>', `#include <color_fragment>
+    useNoise(s); s.uniforms.uRu = russian; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ; uniform float uRu; ${NOISE} float aR, aM;`).replace('#include <color_fragment>', `#include <color_fragment>
+      float rM=1.; if(uRu>.5){ vec3 k=vColor.rgb; float l=dot(k,vec3(.3,.5,.2)), s=max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b)); ${REPAINT[kind]} diffuseColor.rgb*=k/max(vColor.rgb,vec3(.002)); }
+      ${kind === 'panel' ? WELL('2.75') : kind === 'paint' ? WELL('2.6') : ''}
       { vec3 q=vQ, c=diffuseColor.rgb; float a=f3(q*1.7+2.), b=f3(q*8.5+5.), d=n3(q*46.), st=n3(vec3(q.x*15.,q.y*1.25,q.z*15.)), low=1.-smoothstep(0.,.55,q.y), rust=0., rim=0., grime=0., R=1., M=1.; ${AGE[kind]}
-      c=mix(c,c*vec3(.34,.29,.245),clamp(grime,0.,1.)*.72); c=mix(c,c*.35,clamp(rim,0.,1.)); c=mix(c,mix(vec3(.085,.03,.014),vec3(.3,.115,.036),d*.7+b*.35),rust*.93); diffuseColor.rgb=c; aR=mix(R,1.6,rust)+clamp(grime,0.,1.)*.25; if(R<.9) aR=R; aM=M; }`)
+      c=mix(c,c*vec3(.34,.29,.245),clamp(grime,0.,1.)*.72); c=mix(c,c*.35,clamp(rim,0.,1.)); c=mix(c,mix(vec3(.085,.03,.014),vec3(.3,.115,.036),d*.7+b*.35),rust*.93); diffuseColor.rgb=c; aR=mix(R,1.6,rust)+clamp(grime,0.,1.)*.25; if(R<.9) aR=R; aM=M*rM; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=aR<.9?mix(aR,roughnessFactor,clamp((aR-.3)*1.6,0.,1.)):clamp(roughnessFactor*aR,.05,1.);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=aM;');
   }; return w;
 }
-let MR; const roomMaterials = () => { if (MR) return MR; const M0 = materials(); return MR = { ...M0, paint: aged(M0.paint, 'paint'), panel: aged(M0.panel, 'panel'), metal: aged(M0.metal, 'metal'), plate: aged(M0.plate, 'floor'), vinyl: aged(M0.vinyl, 'floor') }; };
+let MR; const roomMaterials = () => { if (MR) return MR; const M0 = materials(); return MR = { ...M0, paint: aged(M0.paint, 'paint'), panel: aged(M0.panel, 'panel'), metal: aged(M0.metal, 'metal'), plate: aged(M0.plate, 'floor'), vinyl: aged(M0.vinyl, 'floor'), cloth: aged(M0.cloth, 'cloth') }; };
 
 /** Texture coordinates in metres, projected along each triangle's main axis, so nothing stretches. */
 function boxUV(g, per, off) {
@@ -103,6 +117,14 @@ function boxUV(g, per, off) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
+/** Small lamps and lit buttons: each one has its own habit. Some stay on, some blink, some go on and off now and then, tiny ones flicker with the data. Set lampTime every frame. */
+export const lampTime = { value: 0 };
+function blinker() {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true }); m.onBeforeCompile = (s) => { s.uniforms.uLamp = lampTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 blink; uniform float uLamp; varying float vLit; float hs(float n){ return fract(sin(n*91.7)*4375.85); }').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float s=blink.x, t=uLamp; if(blink.y>.5) vLit=s<.2?1.:mix(.14,1.,step(hs(floor(t*(2.+s*7.))+s*900.),.3+.5*hs(s*33.))); else if(s<.36) vLit=1.; else if(s<.6) vLit=step(fract(t/(1.+s*2.2)+s*7.),.56); else vLit=step(hs(floor(t/(2.+s*4.)+s*13.)+s*77.),.52); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit;').replace('#include <color_fragment>', '#include <color_fragment>\nif(vLit<.05) discard; diffuseColor.rgb*=vLit;'); }; return m;
+}
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _c = new THREE.Color(), O = new THREE.Vector3(1, 1, 1), _s = new THREE.Vector3();
 export class Kit {
   /** bevel: edge rounding in metres, 0 for big things seen from far away */
@@ -116,6 +138,7 @@ export class Kit {
     if (own) { (this.parts[mat] ??= []).push(g); return this; }
     const n = g.attributes.position.count; _c.set(color); const a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
+    if (mat === 'lamp') { g.computeBoundingBox(); const b = g.boundingBox, v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + b.min.x * 53 + b.min.z * 91) * 43758.5453, q = new Float32Array(n * 2); for (let i = 0; i < n; i++) { q[i * 2] = v - Math.floor(v); q[i * 2 + 1] = b.max.y - b.min.y < 0.02 ? 1 : 0; } g.setAttribute('blink', new THREE.BufferAttribute(q, 2)); }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3)); (this.parts[mat] ??= []).push(g); return this;
   }
   box(mat, color, w, h, d, x, y, z, rot) { const m = Math.min(w, h, d), r = Math.min(this.bevel, m * 0.3); return this.add(r > 0.002 && mat !== 'glow' ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d), mat, color, x, y, z, rot); }

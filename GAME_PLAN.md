@@ -173,3 +173,15 @@ Sources: torpedo tubes (Wikipedia, Naval Undersea Museum, US patent 5208422), sh
 **Training.** Thirteen lessons, each with a text, a spoken order and an arrow over the next thing to use. The computer crew stays passive, nothing can sink the boat, and the first patrol follows.
 
 **Difficulty.** Checked with computer crews alone, twelve runs each: nearly every run of patrols 1, 2, 4 and 5 is finished, about six in ten of patrol 3, and one in three of patrol 6.
+
+## Version 7.2: the real sea and the captain's panels
+
+**The map.** North Atlantic and Norwegian Sea around 66 N 5 E, 1 km of the real world is 2 m here. The coasts are drawn by hand from longitudes and latitudes (`shared/coast.js`). `server/seaway.js` finds the way by sea around the land for the computer crew and the convoys.
+
+**The captain's panels** lie over the normal view (`public/js/captain.js`). Each can be folded into an icon. A post that a friend has taken gets an order on his screen instead (`server/conn.js`).
+
+**Recognition cards.** `public/js/profiles.js` draws a silhouette and facts for every class. The pictures come from the game's own models by `tools/make-profiles.js`.
+
+**At a post** the head turns 30 degrees to every side.
+
+**Boats.** Seawolf, Kilo, Akula and Typhoon, chosen in the barracks. Patrol 7 needs the Typhoon.

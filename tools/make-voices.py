@@ -34,9 +34,13 @@ add('weps', ready='Ship ready! Weapon ready! Solution ready!', set='Set!', stand
 add('eng', doors='Watertight doors shut.')
 # version 7: missions and the training trip
 add('co', mrescue='Sailors are in life rafts out there. Find them, and bring them home.', mhunter='There is an enemy submarine in these waters. Keep quiet. Sonar, find her.', mphoto='Headquarters wants pictures of that ship, from two sides. Nobody must see us.', mlast='This is the last one. A submarine guards the convoy. Stay sharp.', raft='Survivors are aboard. On to the next raft.', raftall='That is everybody. Take us down.', photo='Good picture. Now, the other side.', photoall='We have what we need. Slip away, quietly.')
+# two kinds of torpedo, and the gatling guns of warships
+add('weps', wirecut='Lost the wire! Weapon is on its own!', strain='Easy! Easy! The wire is tight!', active='Weapon is active. It is homing by itself.', ciws='Their guns are shooting at it!')
 add('sonar', sub='Submerged contact. That is a submarine!', edecoy='She dropped a decoy!')
 add('xo', l0='Welcome aboard. Walk to the front, and take over the helm.', l1='Good. Give us some speed. Set the engine to half.', l2='Now turn the boat to the course on your screen.', l3='Well done. Take over the ballast panel, and dive to periscope depth.', l4='Go to the periscope, and raise it.', l5='There is a ship out there. Find it, and mark it.', l6='Now go to weapons, and sink that ship.', l7='Nice shot. Go forward, and load the empty tube.', l8='Pipe burst in the control room! Seal the leak!', l9='The leak is shut. Bring us to the surface, and pump the water out.', l10='Now hit the red button. Battle stations!', l11='Torpedo coming! Launch a countermeasure!', l12='That was everything, sailor. You are ready for your first patrol.')
 add('xo', mark='Mark!', obs='Observation, number one scope.', merch='Merchant, in sight.', war='Warship! Warship in sight!', hit="She's hit! Look at that fire!", hit2='Direct hit amidships!', secure='All stations report ready.', range='Target is in range.', close='She is turning toward us!', hunted='Destroyer has detected us!')
+# listening: the operator names a sound himself
+add('sonar', whale='Biologics. That is a whale.', unsure='Negative. That does not match.')
 # the home harbour
 add('co', port='Welcome alongside. Take on stores, and fix what is broken.', castoff='Stations for leaving harbor. Let go all lines!', ready='The boat is loaded. Ready for sea.', home='That was the last patrol. Well done, all of you. Set course for home.', low='We are low on stores. Back to the harbor.')
 add('pilot', tugs='Tugs alongside. They have our lines.', clear='Clear of the harbor. She answers the helm.')
@@ -52,6 +56,12 @@ add('co', cm='Launch countermeasures!', evade='Hard over! Ahead flank!', up='Up 
 add('pilot', cm='Countermeasure away!', vent='Opening main ballast tank vents.', d='Pilot, aye. Changing depth.')
 add('xo', up='Up scope.', dn='Down scope.')
 add('weps', hit='Torpedo hit on us!')
+# The last job
+add('co', order2='Launch order received. Weapons, type the code.', still='Take her to launch depth. Engine stop. Hold her still.', keys='Two sailors to the locks. Turn the keys, together.', after='Missile is clear. Now get us deep.', wave='Shock wave is coming. Hold on to something!', quietnow="It is done. Nobody lived there. Let us go home.")
+add('weps', armed='Code accepted.', silo='Silo is open! Missile ready!', count='Both keys turned! Launching, in three, two, one!', bigshot='Missile away! Missile away!')
+add('xo', flash='Flash on the horizon! Look away!')
+add('pilot', shock='She holds! The boat holds!', conn='Captain has the conn.', course='Coming to the new course, aye.', bell='Answering bells, aye.', stop='All stop, aye.')
+add('co', course='Helm, come to the new course.')
 for n, w in enumerate(('one', 'two', 'three', 'four'), 1): L[f'weps/flood{n}'] = f'Flooding tube {w}. Opening outer door.'; L[f'torp/breech{n}'] = f'Tube {w} is drained. Breech door open.'
 add('torp', tray='Weapon on the tray.', ram='Ramming! Stand clear!', cable='Weapon is home. Connect the cable.')
 add('eng', drain='Drain pump is running.', dry='The boat is dry.')

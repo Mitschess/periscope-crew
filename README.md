@@ -2,13 +2,13 @@
 
 ![Menu utama](pictures/version%206/01-menu.jpg)
 
-![Kapal selam di permukaan](pictures/version%206/04-our-submarine.jpg)
+![Panel kapten di lepas pantai Norwegia](pictures/version%207.2/01-captain-panels.jpg)
 
 Game kapal selam 3D untuk 1 sampai 6 pemain. Satu kapal, satu kru: ada yang menyetir, ada yang mendengar sonar, ada yang menembak. Posisi yang kosong dikerjakan kru komputer.
 
 ## Misi
 
-Pemain baru bisa mulai dari **Training**: 13 langkah singkat, dari menyetir sampai menembak torpedo. Setelah itu ada enam patroli:
+Pemain baru bisa mulai dari **Training**: 13 langkah singkat, dari menyetir sampai menembak torpedo. Setelah itu ada tujuh patroli:
 
 1. Tenggelamkan 2 kapal kargo
 2. Selamatkan pelaut di 3 rakit: naik ke permukaan dan berhenti di dekatnya
@@ -16,6 +16,27 @@ Pemain baru bisa mulai dari **Training**: 13 langkah singkat, dari menyetir samp
 4. Cari dan tenggelamkan kapal selam musuh
 5. Potret kapal musuh dari 2 sisi tanpa ketahuan
 6. Konvoi terakhir, dijaga kapal selam
+7. Bawa Typhoon keluar dan luncurkan rudal besarnya: dua orang memutar dua kunci
+
+## Peta
+
+Lautnya mengikuti dunia asli: Greenland, Islandia, Inggris, Norwegia, sampai Rusia, disederhanakan dan diperkecil (1 km jadi 2 m). Pelabuhan ada di Skotlandia.
+
+![Peta besar](pictures/version%207.2/02-large-chart.jpg)
+
+## Panel kapten
+
+Kapten punya panel di atas pandangan biasa: haluan, kedalaman, kecepatan, peta, kondisi laut, sonar, senjata, dan kerusakan. Kalau satu pos dipegang teman, tombol di panel mengirim perintah ke layarnya.
+
+## Sonar
+
+Tiap kapal punya suara sendiri. Cocokkan spektrumnya dengan buku suara. Kartu di layar menunjukkan siluet, ukuran, dan senjata kapal itu. Ada 27 tipe kapal dan kapal selam, dan 3 jenis paus.
+
+![Sonar](pictures/version%207.2/03-sonar.jpg)
+
+## Pilih kapal selam
+
+Di barak dekat dermaga ada empat kapal selam: Seawolf, Kilo, Akula, dan Typhoon.
 
 ![Rakit penyelamat](pictures/version%207/03-life-raft.jpg)
 
@@ -39,7 +60,7 @@ Di **Settings**, pilih gambar Light, Normal, atau High, dan batas 30 atau 60 gam
 1. Buka halaman [Releases](../../releases/latest) dan unduh **PeriscopeCrew.exe**.
 2. Klik dua kali. Tidak perlu memasang apa pun. Game memakai Microsoft Edge atau Google Chrome yang sudah ada di Windows.
 3. Kalau muncul "Windows protected your PC", klik **More info** lalu **Run anyway**. File ini belum punya tanda tangan resmi.
-4. Main bareng teman: semua harus di Wi-Fi yang sama, atau di jaringan Radmin VPN yang sama. Satu orang membuat kapal dan membagikan kode 4 hurufnya. Kalau Windows bertanya soal jaringan, pilih **Allow**.
+4. Main bareng teman: semua harus di Wi-Fi yang sama, atau di jaringan Radmin VPN yang sama. Satu orang membuat kapal dan membagikan kode 4 hurufnya (ada di menu P atau Tab). Kalau Windows bertanya soal jaringan, pilih **Allow**.
 
 Semua pemain harus memakai versi yang sama.
 
@@ -48,12 +69,16 @@ Semua pemain harus memakai versi yang sama.
 | Tempat | Tombol |
 | --- | --- |
 | Jalan | W A S D, Shift lari, E pakai atau duduk, Tab bantuan |
-| Kru | O perintah, V bicara, Enter chat, B siap tempur (atau tombol merah di ruang kendali) |
+| Kru | O perintah, P ganti karakter dan lihat kode kapal, V bicara, Enter chat, B siap tempur (atau tombol merah di ruang kendali) |
+| Kapten | Q pakai panel dengan mouse, H lihat dari luar, L peta besar, J sembunyikan haluan dan kedalaman, K sembunyikan semua panel |
+| Di semua konsol | Mouse menoleh, X countermeasure, E keluar |
 | Helm | A D kemudi, W S hidung turun dan naik, R F mesin, Z senyap |
-| Ballast | 1 permukaan, 2 kedalaman periskop, 3 40 m, 4 80 m, F pompa, Space naik darurat |
+| Ballast | 1 permukaan, 2 kedalaman periskop, 3 40 m, 4 80 m, F buang air kabin (di permukaan), Space naik darurat |
+| Sonar | A D putar garis kuning, W S buku suara, 1 sampai 4 halaman, F catat namanya, Space ping |
 | Periskop | W S naikkan dan turunkan, mouse melihat, roda zoom, klik tandai |
-| Weapons | A D sasaran, 1 3 tabung kiri, 2 4 tabung kanan, F isi air, Space tembak, Q rudal |
-| Diserang torpedo | X di konsol mana pun untuk countermeasure |
+| Weapons | A D sasaran, 1 3 tabung kiri, 2 4 tabung kanan, F isi air, W S bidik atau kemudikan torpedo berkabel, Space tembak |
+| Missile control | A D sasaran, 1 sampai 4 tabung, F buka tutupnya, Space luncurkan |
+| Torpedo atau rudal meluncur | G ikut melihat |
 
 ## Jalankan dari kode
 

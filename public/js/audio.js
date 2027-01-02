@@ -31,12 +31,12 @@ const BAKE = {
 function impulse(c, sec, lp, modes) { const n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch), f = new Lp(lp, c.sampleRate); for (let i = 0; i < n; i++) { const t = i / c.sampleRate; f.set(lp * Math.exp(-t / sec * 2.2) + 120, c.sampleRate); d[i] = f.run(W()) * Math.exp(-t / sec * 5.5); } for (const [t, g] of modes) { const i = Math.floor((t + ch * 0.0013) * c.sampleRate); if (i < n) d[i] += g; } } return b; }
 
 export class Sound {
-  constructor() { this.buf = {}; this.clips = new Map(); this.queue = []; this.talking = null; this.hold = 0; this.voices = true; this.onSay = null; this.nextChat = 0; }
+  constructor() { this.buf = {}; this.clips = new Map(); this.queue = []; this.talking = null; this.hold = 0; this.voices = true; this.loud = 100; this.onSay = null; this.nextChat = 0; }
   start() {
     if (this.c) return this.c.resume();
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     const c = this.c = new A(), G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
-    this.out = G(this.muted ? 0 : 0.8); const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.22; this.out.connect(comp); comp.connect(c.destination);
+    this.out = G(this.muted ? 0 : 0.8 * this.loud / 100); const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.22; this.out.connect(comp); comp.connect(c.destination);
     this.fx = G(1, this.out); this.talk = G(1.15, this.out); this.crew = G(1.5, this.out); this.back = G(0.5, this.out);
     const R = (sec, lp, m, g) => { const v = c.createConvolver(); v.buffer = impulse(c, sec, lp, m); v.connect(G(g, this.out)); return v; };
     this.room = R(0.75, 5200, [[0.007, 0.5], [0.013, 0.36], [0.021, 0.3], [0.034, 0.2]], 0.55); this.deep = R(4.5, 900, [[0.31, 0.2], [0.7, 0.12]], 0.9);
@@ -57,7 +57,9 @@ export class Sound {
   play(k, vol = 1, { rate = 1, pan = 0, lp = 0, room = 0.25, deep = 0, at = 0 } = {}) {
     const c = this.c; if (!c) return; const b = this.bake(k), s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; let n = s; if (lp) { const f = c.createBiquadFilter(); f.frequency.value = lp; n.connect(f); n = f; } if (pan) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n.connect(p); n = p; } n.connect(g); g.connect(this.fx); const send = (to, v) => { const q = c.createGain(); q.gain.value = v; g.connect(q).connect(to); }; if (room) send(this.room, room); if (deep) send(this.deep, deep); s.start(c.currentTime + at);
   }
-  mute(v) { this.muted = v; if (this.c) this.out.gain.setTargetAtTime(v ? 0 : 0.8, this.c.currentTime, 0.05); }
+  /** 0..1: asleep, everything far away */
+  hush(v) { if (this.c && !this.muted) this.out.gain.setTargetAtTime(0.8 * (this.loud || 100) / 100 * (1 - 0.72 * v), this.c.currentTime, 0.1); }
+  mute(v) { this.muted = v; if (this.c) this.out.gain.setTargetAtTime(v ? 0 : 0.8 * (this.loud || 100) / 100, this.c.currentTime, 0.05); }
   loop(f, type, q) { const c = this.c, s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(b).connect(g).connect(this.fx); s.start(0, Math.random() * 2); return { b, g }; }
   noise(f0, f1, dur, vol, type = 'lowpass', at = 0, to = null) { const c = this.c; if (!c) return; const t = c.currentTime + at, s = c.createBufferSource(); s.buffer = this.noiseBuf; const b = c.createBiquadFilter(); b.type = type; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(b).connect(g).connect(to || this.fx); s.start(t, Math.random()); s.stop(t + dur + 0.05); }
   tone(f0, f1, dur, vol, type = 'sine', at = 0, to = null, a = 0.01) { const c = this.c; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(10, f1), t + dur); const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.fx); if (to) g.connect(to); o.start(t); o.stop(t + dur + 0.05); }
@@ -73,6 +75,8 @@ export class Sound {
   rocket(v = 1) { this.play('rocket', v, { room: 0.25, lp: v < 0.9 ? 1400 : 0 }); }
   breakup(v = 0.6) { this.play('breakup', v, { deep: 0.6, room: 0.15, lp: 2200 }); }
   creak() { this.play('groan', 0.42, { rate: rand(0.75, 1.7), pan: rand(-0.8, 0.8), room: 0.7 }); }
+  /** A boot and a hand on a steel rung */
+  rung(v = 1) { const f = rand(0.9, 1.12); this.noise(1500, 260, 0.06, 0.16 * v, 'bandpass', 0, this.room); this.tone(233 * f, 214 * f, 0.16, 0.07 * v, 'triangle', 0, this.room); this.tone(702 * f, 690 * f, 0.1, 0.022 * v, 'sine', 0.004, this.room); this.noise(420, 130, 0.09, 0.14 * v, 'lowpass', 0.11, this.fx); }
   clunk(v = 1) { this.noise(900, 120, 0.13, 0.35 * v, 'lowpass', 0, this.fx); this.tone(190, 85, 0.14, 0.26 * v, 'triangle', 0, this.room); this.tone(612, 590, 0.09, 0.06 * v, 'triangle', 0, this.room); }
   hatch(v = 1) { this.play('hatch', 0.75 * v, { room: 0.7 }); }
   klaxon() { this.play('klaxon', 0.5, { room: 0.6, lp: 3600 }); }
